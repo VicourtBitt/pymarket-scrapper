@@ -95,6 +95,164 @@ every product loaded by the search pipeline as a `ProductObservation`.
     *   Implement automatic retries with exponential backoff for failed network requests or captchas.
     *   Integrate `playwright-stealth`.
 
+---
+
+## 6. Identity Resolution & Review (Sprint 4) — design, not implemented
+
+**Goal:** Link scraped vendors and products to their records in an external
+database (for example the ERP), filling `vendors.external_id` and
+`products.external_product_id`. Matches are scored with a confidence
+percentage. Clear matches are linked automatically; uncertain or ambiguous ones
+go to a review queue where an analyst decides in a Flask web interface.
+
+### 6.0. Principles
+- **Read-only on the external database.** The resolver only runs `SELECT`s,
+  with credentials that cannot write. Nothing is ever written to the ERP.
+- **Engine-agnostic.** The external database is a SQLAlchemy URL
+  (`postgresql://`, `mssql+pyodbc://`, `oracle+oracledb://`, `mysql+pymysql://`).
+  Queries use only portable constructs; engine-specific speedups are optional
+  plug-ins with a portable fallback.
+- **Declarative.** Target tables, column mappings, signals, weights and
+  thresholds live in YAML (no table or column names in Python), following §1.
+- **People have the last word.** A person's decision is never overwritten by
+  a later sync, and rejected candidates are never offered again.
+- **Traceable.** Every link records how it was made (automatic or by a
+  person), by whom, when, and with which score and signals.
+
+### 6.1. Configuration (`configs/identity/<entity>.yml`)
+One target table per entity (each entity has a single `external_id` column).
+
+```yaml
+entity: vendor                       # vendor | product
+connection_env: EXTERNAL_DATABASE_URL
+target:
+  schema: erp
+  table: suppliers
+  key: supplier_code                 # becomes vendors.external_id
+  fields:                            # local field -> external column
+    cnpj: tax_id
+    name: legal_name
+    trade_name: trade_name
+    phone: phone
+narrowing:                           # run in order until max_candidates
+  - {strategy: exact, field: cnpj, normalize: digits, variants: [raw, formatted_cnpj]}
+  - {strategy: prefix, field: name, normalize: casefold_unaccent, length: 6}
+  - {strategy: tokens, field: name, normalize: casefold_unaccent, min_token_length: 4}
+signals:                             # field comparers and weights (0-1 each)
+  cnpj:  {comparer: exact, normalize: digits, weight: 0.6, decisive: true}
+  name:  {comparer: fuzzy_token_set, weight: 0.3}
+  phone: {comparer: exact, normalize: digits, weight: 0.1}
+thresholds:
+  auto_accept: 95                    # % needed to link without review
+  review_floor: 60                   # candidates below this are discarded
+  ambiguity_margin: 10               # top must beat the runner-up by this to auto-link
+max_candidates: 5
+```
+
+Products follow the same format (for example EAN/GTIN from the detail-page
+table as a decisive signal, then brand/model, title similarity, price proximity).
+
+### 6.2. Resolver components (`identity/`)
+- **`ExternalSource`**: read-only engine built from `connection_env`; reflects
+  the target table at runtime (no model per ERP) and runs narrowing queries.
+- **Normalizers**: `digits`, `casefold`, `casefold_unaccent`, whitespace
+  collapse. They run in Python so results do not depend on the engine.
+- **Narrowing strategies**: produce a bounded shortlist, never a table scan.
+  - `exact`: equality on the column; `variants` query several stored
+    formats (we cannot add a normalized column to the ERP).
+  - `prefix` / `tokens`: `lower(column) LIKE :pattern` with escaped values.
+  - Optional plug-in `pg_trgm` (PostgreSQL `similarity()` with the GIN index):
+    used only when the dialect is PostgreSQL and the extension is enabled.
+- **Scorers**: `exact`, `fuzzy_token_set` (rapidfuzz), `numeric_proximity`.
+  The score is the weighted mean of the signals that both sides have, as a
+  percentage, with a per-signal breakdown stored for the UI. A `decisive`
+  signal that matches exactly sets the score to 100; a decisive signal that
+  conflicts (both present, different) caps it below `auto_accept`.
+- **Decision policy**:
+  - top ≥ `auto_accept` and top − runner-up ≥ `ambiguity_margin` → linked (automatic);
+  - top ≥ `review_floor` → pending review, keeping every candidate ≥ `review_floor`;
+  - otherwise → no match (kept, so it is not re-queued until the local data changes).
+
+### 6.3. Data model (our database, Alembic)
+- **`identity_resolutions`**: one row per local record and entity (the queue).
+  `resolution_id`, `entity`, `marketplace`, `local_id`, `state`
+  (`pending_review` | `linked` | `no_match`), `method` (`auto` | `human`),
+  `external_key`, `local_fingerprint` (hash of the matched local fields),
+  `decided_by`, `decided_at`, `version` (for concurrent reviews).
+  Unique (`entity`, `marketplace`, `local_id`).
+- **`identity_candidates`**: the options for a resolution.
+  `candidate_id`, `resolution_id`, `external_key`, `score` (numeric 5,2),
+  `signals` (JSON breakdown), `external_snapshot` (JSON copy of the external
+  row at sync time), `status` (`open` | `accepted` | `rejected`), `sync_run_id`.
+  Unique (`resolution_id`, `external_key`).
+- **`identity_review_events`**: append-only audit log. `event_id`,
+  `resolution_id`, `candidate_id`, `user_id`, `action` (accept, reject,
+  none_of_these, reopen, auto_link), `from_state`, `to_state`, `note`, `at`.
+- **`identity_sync_runs`**: one row per sync, with counts per outcome and the
+  configuration hash (same idea as `extraction_runs`).
+- **`users`**: `user_id`, `username` (unique), `password_hash`, `is_admin`,
+  `is_active`, `created_at`, `last_login_at`.
+
+Accepting a candidate (automatically or by a person) sets
+`vendors.external_id` / `products.external_product_id` in the same
+transaction as the resolution update and the audit event.
+
+### 6.4. Sync command
+```bash
+python main.py sync-identities --entity vendor [--marketplace amazon] [--limit 500] [--dry-run]
+```
+- Streams local records that have no resolution, or whose `local_fingerprint`
+  changed (for example a CNPJ was extracted after the last sync).
+- Never changes a resolution decided by a person. Refreshes candidates of
+  `pending_review` resolutions, keeping `rejected` ones rejected.
+- `--dry-run` prints the outcome counts and the top candidates without writing.
+
+### 6.5. Review interface (Flask, `review_app/`)
+- **Stack:** Flask app factory, Flask-Login for sessions, Flask-WTF for CSRF,
+  Jinja templates with htmx (no separate frontend build). Served with gunicorn.
+- **Access:** the first admin is created with
+  `python main.py create-user --admin`; admins manage other users in the app.
+  Passwords are hashed with Werkzeug's default (scrypt); `SECRET_KEY` comes
+  from the environment.
+- **No ERP connection.** The app reads only our database; candidates carry
+  an `external_snapshot`, so analysts never need ERP credentials.
+- **Screens:**
+  1. *Login.*
+  2. *Queue:* pending resolutions filtered by entity, marketplace and score
+     band, sorted by top score or ambiguity, with counts per state.
+  3. *Comparison:* the local record next to each candidate, field by field,
+     with matching or conflicting fields highlighted, score and signal
+     breakdown. Actions: accept a candidate (rejects the others), reject one,
+     "none of these", skip; optional note.
+  4. *History:* the audit log, filterable by user, action and date; a decided
+     resolution can be reopened from here.
+  5. *Users* (admins only).
+- **Concurrency:** each decision is saved only if `version` is unchanged;
+  otherwise the analyst sees "already reviewed by <user>" and the current state.
+
+### 6.6. Delivery steps
+1. Configuration models, `ExternalSource`, normalizers, narrowing, scorers and
+   the decision policy, plus the tables and `sync-identities` (with
+   `--dry-run`). Tests use SQLite as the "external" database; a live check
+   runs against PostgreSQL.
+2. `users`, `create-user`, the Flask app skeleton with login.
+3. Queue, comparison and decisions with audit events and optimistic locking.
+4. Optional: `pg_trgm` plug-in, product signals (EAN/GTIN), Flask-Admin for
+   raw tables, threshold tuning from reviewed decisions.
+
+New dependencies: `rapidfuzz`, `flask`, `flask-login`, `flask-wtf`
+(plus the driver of each external engine, for example `psycopg2-binary`).
+
+### 6.7. Open questions
+- `products` has a unique (`marketplace`, `external_product_id`) constraint, so
+  two scraped products (for example variants) cannot link to the same ERP
+  product. Keep it, or allow many-to-one?
+- Starting thresholds (95 / 60 / 10) are guesses; tune them once there are
+  reviewed decisions to measure against.
+- Exact target tables and columns in the ERP for vendors and products.
+- Expected volumes and number of analysts (affects batch sizes and paging).
+
 ## Tech Lead Directives (For AI Agents)
+*   **When working on identity resolution:** Reject table or column names hardcoded in Python (they belong in `configs/identity/*.yml`), any write to the external database, and any sync logic that overwrites a decision made by a person.
 *   **When evaluating requests:** Check this roadmap first. If a Developer agent attempts to hardcode a selector to extract a vendor page, reject it and demand they add the selector to the YAML configuration.
 *   **When designing the Vendor Crawler:** Ensure it receives the same `LocalizedSanitization` instance to handle varied phone number and email formatting globally.
