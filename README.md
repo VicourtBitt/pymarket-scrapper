@@ -57,7 +57,7 @@ and [API reference](docs/api.rst) for the module-level details.
 | `configs/` | Marketplace YAML configuration, including Amazon selectors |
 | `alembic/` | Database migration configuration and revisions |
 | `identity/` | Identity resolution: external source, scoring, sync and review actions |
-| `review_app/` | Flask review interface (queue, comparison, history, users) |
+| `review_app/` | Flask app: identity review (queue, comparison, history, users) and data browsing (products, vendors, runs) |
 | `db_init/` | PostgreSQL container init script creating the application role |
 | `tests/` | Unit and workflow tests |
 | `docs/` | Sphinx setup, architecture, setup, and API documentation |
@@ -233,6 +233,11 @@ python main.py create-user --username admin --admin       # first account
 export REVIEW_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 flask --app review_app run                                # local; use HTTPS + gunicorn in production
 ```
+
+The same app also has a read-only **data section**: searchable product and
+vendor tables (with "no price" / "no vendor" filters and CSV export), a page
+per product with its details and price-history chart, a page per vendor with
+its products, and the recent extraction runs and identity syncs.
 
 Set `REVIEW_SECURE_COOKIES=false` only for local HTTP testing. Analysts compare
 each scraped record with its candidates field by field, accept one, reject

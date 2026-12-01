@@ -58,12 +58,16 @@ def create_app(overrides: Optional[dict[str, Any]] = None) -> Flask:
     csrf.init_app(app)
     login_manager.init_app(app)
 
-    from review_app import auth, views
+    from review_app import auth, data_views, views
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(views.bp)
+    app.register_blueprint(data_views.bp)
     app.jinja_env.filters["pct"] = lambda value: "-" if value is None else f"{float(value):.1f}%"
     app.jinja_env.filters["when"] = lambda value: value.strftime("%Y-%m-%d %H:%M") if value else "-"
+    app.jinja_env.filters["money"] = lambda value, currency=None: (
+        "-" if value is None else (f"{currency} " if currency else "") + f"{float(value):,.2f}"
+    )
 
     @app.teardown_appcontext
     def _close_session(_exc: Optional[BaseException]) -> None:

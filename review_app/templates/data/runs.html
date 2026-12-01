@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Runs{% endblock %}
+{% block content %}
+<h1>Runs</h1>
+<h2>Extractions</h2>
+{% if runs %}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Started</th><th>Marketplace</th><th>Status</th><th>Searches</th><th class="num">Extracted</th><th class="num">Loaded</th><th class="num">Failed</th><th>Duration</th><th>Error</th></tr></thead>
+  <tbody>
+  {% for run in runs %}
+  <tr>
+    <td>{{ run.started_at | when }}</td>
+    <td>{{ run.marketplace }}</td>
+    <td><span class="badge run-{{ run.status }}">{{ run.status }}</span></td>
+    <td>{% for search in searches.get(run.run_id, []) %}“{{ search.search_term }}”{% if search.sort_strategy %} <span class="muted small">{{ search.sort_strategy }}</span>{% endif %}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor %}
+      {% if run.metadata_blob.get('extraction') %}<div class="muted small">{{ run.metadata_blob.get('extraction') }} mode</div>{% endif %}</td>
+    <td class="num">{{ run.rows_extracted }}</td>
+    <td class="num">{{ run.rows_loaded }}</td>
+    <td class="num">{% if run.rows_failed %}<span class="warn-text">{{ run.rows_failed }}</span>{% else %}0{% endif %}</td>
+    <td>{% if run.finished_at %}{{ ((run.finished_at - run.started_at).total_seconds() | round(0) | int) }} s{% else %}<span class="muted">running</span>{% endif %}</td>
+    <td class="small">{{ run.error_message or '' }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="empty">No extraction runs recorded yet.</p>{% endif %}
+
+<h2>Identity syncs</h2>
+{% if syncs %}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Started</th><th>Entity</th><th>Marketplace</th><th>Status</th><th>Outcomes</th><th>Error</th></tr></thead>
+  <tbody>
+  {% for sync in syncs %}
+  <tr>
+    <td>{{ sync.started_at | when }}</td>
+    <td>{{ sync.entity }}</td>
+    <td>{{ sync.marketplace or 'all' }}</td>
+    <td><span class="badge run-{{ sync.status }}">{{ sync.status }}</span></td>
+    <td class="small">{% for name, count in sync.counts | dictsort %}{{ name.replace('_', ' ') }} {{ count }}{% if not loop.last %} · {% endif %}{% else %}—{% endfor %}</td>
+    <td class="small">{{ sync.error_message or '' }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="empty">No identity syncs recorded yet.</p>{% endif %}
+{% endblock %}

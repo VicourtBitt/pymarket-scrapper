@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('data.vendors') }}">← All vendors</a></p>
+<div class="heading">
+  <h1>{{ item.name }}</h1>
+  {% if item.external_id %}<span class="badge state-linked">ERP {{ item.external_id }}</span>{% endif %}
+</div>
+<p class="muted">{{ item.vendor_id }} on {{ item.marketplace }}
+  {% if item.url %} · <a href="{{ item.url }}" rel="noopener noreferrer" target="_blank">seller page</a>{% endif %}
+  {% if item.storefront_url %} · <a href="{{ item.storefront_url }}" rel="noopener noreferrer" target="_blank">storefront</a>{% endif %}</p>
+
+<div class="cards">
+  <section class="card stat">
+    <div class="stat-label">CNPJ</div>
+    <div class="stat-value small-value">{{ item.cnpj or '—' }}</div>
+  </section>
+  <section class="card stat">
+    <div class="stat-label">Products</div>
+    <div class="stat-value">{{ "{:,}".format(total) }}</div>
+  </section>
+  <section class="card stat">
+    <div class="stat-label">ERP match</div>
+    <div class="stat-value small-value">
+      {% if resolution %}<span class="badge state-{{ resolution.state }}">{{ resolution.state.replace('_', ' ') }}</span>
+      {% else %}<span class="muted">not synced yet</span>{% endif %}
+    </div>
+    {% if resolution %}<div class="small"><a href="{{ url_for('views.resolution', resolution_id=resolution.resolution_id, state='all') }}">open in review</a>
+      {% if resolution.top_score is not none %}· top score {{ resolution.top_score | pct }}{% endif %}</div>{% endif %}
+  </section>
+  {% if item.extracted_phones or item.extracted_emails %}
+  <section class="card stat">
+    <div class="stat-label">Contacts</div>
+    <div class="small">{{ (item.extracted_phones + item.extracted_emails) | join(', ') }}</div>
+  </section>
+  {% endif %}
+</div>
+
+{% if seller_info %}
+<h2>Seller information</h2>
+<table class="grid kv">
+  <tbody>{% for key, value in seller_info.items() %}<tr><th scope="row">{{ key.rstrip(':') }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+
+<h2>Products ({{ "{:,}".format(total) }})</h2>
+{% if products %}
+<div class="table-wrap">
+<table class="grid clickable">
+  <thead><tr><th>Product</th><th class="num">Price</th><th>ERP</th><th>Updated</th></tr></thead>
+  <tbody>
+  {% for product in products %}
+  <tr>
+    <td><a class="row-link" href="{{ url_for('data.product', marketplace=product.marketplace, product_id=product.product_id) }}">{{ product.title }}</a>
+      <div class="muted small">{{ product.product_id }}</div></td>
+    <td class="num">{% if product.price and product.price > 0 %}{{ product.price | money(product.currency) }}{% else %}<span class="warn-text">no price</span>{% endif %}</td>
+    <td>{% if product.external_product_id %}<span class="badge state-linked">{{ product.external_product_id }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{{ product.updated_at | when }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<nav class="pager">
+  {% if page > 1 %}<a href="{{ url_for('data.vendor', marketplace=item.marketplace, vendor_id=item.vendor_id, page=page - 1) }}">← Previous</a>{% endif %}
+  <span class="muted">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ url_for('data.vendor', marketplace=item.marketplace, vendor_id=item.vendor_id, page=page + 1) }}">Next →</a>{% endif %}
+</nav>
+{% else %}
+<p class="empty">No products stored for this vendor.</p>
+{% endif %}
+{% endblock %}

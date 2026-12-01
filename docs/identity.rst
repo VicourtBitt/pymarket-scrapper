@@ -255,6 +255,34 @@ Users
 If two analysts open the same record, the second one to decide is told who
 changed it instead of overwriting the decision.
 
+Browsing extracted data
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The same app has a read-only data section for every signed-in user. Clicking
+anywhere on a row opens that record's own page.
+
+Products
+   Search by title (literal text) or exact product ID; filter by
+   marketplace, vendor ID, price range and ERP link; show only products
+   **without a price** or **without a vendor**, which is usually the first
+   sign of a broken selector; sort by update time, title or price. **Export
+   CSV** downloads the filtered list (up to 50,000 rows; cells that look like
+   spreadsheet formulas are neutralized).
+Product page
+   Current price, vendor (with CNPJ), ERP match status with a link to the
+   review screen, description, features, detail-page table and reviews, and
+   the **price history**: a line chart of every observed price, with a hover
+   tooltip, above the full table of observations (date, price, position,
+   search term, vendor).
+Vendors
+   Search by name, vendor ID or CNPJ (with or without punctuation); filter by
+   marketplace, ERP link or missing CNPJ; product count per vendor.
+Vendor page
+   Identity, seller information, contacts, ERP match status and its products.
+Runs
+   The last 50 extraction runs with their searches, counts, duration and
+   error, and the last 50 identity syncs with their outcomes.
+
 Security measures: password hashing (Werkzeug scrypt), a new session on
 sign-in, CSRF tokens on every form, no redirects to other sites after sign-in,
 a Content-Security-Policy without inline scripts or styles, and no framing.

@@ -68,6 +68,12 @@ Review application
 .. automodule:: review_app.views
    :members:
 
+.. automodule:: review_app.data_views
+   :members:
+
+.. automodule:: review_app.charts
+   :members:
+
 Pipeline
 --------
 

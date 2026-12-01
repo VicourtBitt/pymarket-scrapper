@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Vendors{% endblock %}
+{% block content %}
+<h1>Vendors</h1>
+<form class="filters" method="get" role="search">
+  <label class="grow">Search <input name="q" type="search" value="{{ filters.q or '' }}" placeholder="Name, vendor ID or CNPJ"></label>
+  <label>Marketplace
+    <select name="marketplace">
+      <option value="">all</option>
+      {% for marketplace in marketplaces %}<option value="{{ marketplace }}" {% if filters.marketplace == marketplace %}selected{% endif %}>{{ marketplace }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>ERP link
+    <select name="link">
+      <option value="">any</option>
+      <option value="linked" {% if filters.link == 'linked' %}selected{% endif %}>linked</option>
+      <option value="unlinked" {% if filters.link == 'unlinked' %}selected{% endif %}>not linked</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" name="missing_cnpj" value="1" {% if filters.missing_cnpj %}checked{% endif %}> No CNPJ</label>
+  <button type="submit">Apply</button>
+</form>
+
+{% if rows %}
+<p class="muted small">{{ "{:,}".format(total) }} vendors</p>
+<div class="table-wrap">
+<table class="grid clickable">
+  <thead><tr><th>Vendor</th><th>Marketplace</th><th>CNPJ</th><th class="num">Products</th><th>ERP</th><th>Storefront</th></tr></thead>
+  <tbody>
+  {% for vendor, products in rows %}
+  <tr>
+    <td><a class="row-link" href="{{ url_for('data.vendor', marketplace=vendor.marketplace, vendor_id=vendor.vendor_id) }}">{{ vendor.name }}</a>
+      <div class="muted small">{{ vendor.vendor_id }}</div></td>
+    <td>{{ vendor.marketplace }}</td>
+    <td>{{ vendor.cnpj or '—' }}</td>
+    <td class="num">{{ products }}</td>
+    <td>{% if vendor.external_id %}<span class="badge state-linked">{{ vendor.external_id }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{% if vendor.storefront_url %}<a class="above-row" href="{{ vendor.storefront_url }}" rel="noopener noreferrer" target="_blank">open</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<nav class="pager">
+  {% if page > 1 %}<a href="{{ url_for('data.vendors', page=page - 1, **query_args) }}">← Previous</a>{% endif %}
+  <span class="muted">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ url_for('data.vendors', page=page + 1, **query_args) }}">Next →</a>{% endif %}
+</nav>
+{% else %}
+<p class="empty">No vendors match these filters.</p>
+{% endif %}
+{% endblock %}
