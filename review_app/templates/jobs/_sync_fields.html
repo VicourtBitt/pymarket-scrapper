@@ -1,0 +1,13 @@
+<div class="form-grid">
+  <label>Match
+    <select name="sync_entity">
+      {% for key, label in entities.items() %}<option value="{{ key }}" {% if form.get('sync_entity', 'vendor') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Marketplace
+    <select name="sync_marketplace">
+      <option value="">All marketplaces</option>
+      {% for marketplace in marketplaces %}<option value="{{ marketplace }}" {% if form.get('sync_marketplace') == marketplace %}selected{% endif %}>{{ marketplace }}</option>{% endfor %}
+    </select>
+  </label>
+</div>

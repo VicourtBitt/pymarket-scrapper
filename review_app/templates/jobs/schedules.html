@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Schedules{% endblock %}
+{% block content %}
+<h1>Schedules</h1>
+<p class="muted">Saved searches the worker starts automatically. A run that would overlap a missed slot is not repeated: if the worker was offline, the schedule simply runs at its next time.</p>
+
+{% if items %}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr><th>Name</th><th>Runs</th><th>When</th><th>Next run</th><th>Created by</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for item in items %}
+  <tr>
+    <td><strong>{{ item.name }}</strong>{% if not item.enabled %} <span class="badge">paused</span>{% endif %}</td>
+    <td class="small">{{ describe_params(item.kind, item.params) }}</td>
+    <td class="small">{{ describe_schedule(item) }}</td>
+    <td>{{ next_local(item) if item.enabled else '—' }}</td>
+    <td>{{ item.creator.username if item.creator else '—' }}</td>
+    <td class="inline-forms">
+      {% if user_can_run() and can_manage_schedule(item) %}
+      <a class="button" href="{{ url_for('jobs.schedule', schedule_id=item.schedule_id) }}">Edit</a>
+      <form method="post" action="{{ url_for('jobs.schedule', schedule_id=item.schedule_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" name="operation" value="run_now">Run now</button>
+        <button type="submit" name="operation" value="toggle">{{ 'Pause' if item.enabled else 'Resume' }}</button>
+        <button type="submit" name="operation" value="delete" class="danger">Delete</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">No schedules yet.</p>
+{% endif %}
+
+{% if user_can_run() %}
+<section class="card">
+  <h2>{{ 'Edit “' ~ editing.name ~ '”' if editing else 'New schedule' }}</h2>
+  <form method="post" action="{{ url_for('jobs.schedule', schedule_id=editing.schedule_id) if editing else url_for('jobs.schedules') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if editing %}<input type="hidden" name="operation" value="save">{% endif %}
+    <label class="wide">Name <input name="name" required maxlength="200" value="{{ form.get('name', '') }}" placeholder="e.g. Tomato seeds, every morning"></label>
+    <fieldset class="choices">
+      <legend>Run</legend>
+      <label class="choice"><input type="radio" name="kind" value="{{ JOB_EXTRACTION }}" {% if form.get('kind', JOB_EXTRACTION) == JOB_EXTRACTION %}checked{% endif %}><span><strong>An extraction</strong><span class="muted small">uses the search settings below</span></span></label>
+      <label class="choice"><input type="radio" name="kind" value="{{ JOB_IDENTITY_SYNC }}" {% if form.get('kind') == JOB_IDENTITY_SYNC %}checked{% endif %}><span><strong>ERP matching</strong><span class="muted small">uses the matching settings below</span></span></label>
+    </fieldset>
+    <h3>Search settings</h3>
+    {% set require = false %}
+    {% include "jobs/_extraction_fields.html" %}
+    <h3>Matching settings</h3>
+    {% include "jobs/_sync_fields.html" %}
+    <h3>When</h3>
+    <div class="form-grid">
+      <label>Frequency
+        <select name="frequency">
+          <option value="daily" {% if form.get('frequency', 'daily') == 'daily' %}selected{% endif %}>Every day</option>
+          <option value="weekly" {% if form.get('frequency') == 'weekly' %}selected{% endif %}>On selected weekdays</option>
+        </select>
+      </label>
+      <label>Time (24-hour) <input name="time_of_day" type="time" required value="{{ form.get('time_of_day', '07:00') }}"></label>
+      <label>Time zone <input name="timezone" value="{{ form.get('timezone') or default_timezone }}" required></label>
+    </div>
+    <fieldset class="weekdays">
+      <legend>Weekdays <span class="muted small">(for “On selected weekdays”)</span></legend>
+      {% set chosen = form.get('weekdays') or [] %}
+      {% for name in weekdays %}<label class="check"><input type="checkbox" name="weekdays" value="{{ loop.index0 }}" {% if loop.index0 in chosen or (loop.index0 ~ '') in chosen %}checked{% endif %}> {{ name[:3] }}</label>{% endfor %}
+    </fieldset>
+    <div class="actions">
+      <button type="submit" class="primary">{{ 'Save changes' if editing else 'Create schedule' }}</button>
+      {% if editing %}<a class="button" href="{{ url_for('jobs.schedules') }}">Cancel</a>{% endif %}
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

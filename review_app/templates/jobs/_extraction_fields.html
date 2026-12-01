@@ -1,0 +1,33 @@
+{# Fields of an extraction job. Expects `form` (current values), the form_options() and optional `require`. #}
+{% set req = "required" if require is not defined or require else "" %}
+<div class="form-grid">
+  <label>Marketplace
+    <select name="marketplace" {{ req }}>
+      {% for marketplace in marketplaces %}<option value="{{ marketplace }}" {% if form.get('marketplace') == marketplace %}selected{% endif %}>{{ marketplace }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="wide">What to search for
+    <input name="search" {{ req }} maxlength="200" value="{{ form.get('search', '') }}" placeholder="e.g. sementes de tomate">
+  </label>
+  <label>How many results (max {{ max_results }})
+    <input name="limit" type="number" min="1" max="{{ max_results }}" value="{{ form.get('limit', 50) }}" {{ req }}>
+  </label>
+  <label>Order
+    <select name="sort_strategy">
+      <option value="">Marketplace default</option>
+      {% for key, label in sorts %}<option value="{{ key }}" {% if form.get('sort_strategy') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="wide">Only keep titles containing <span class="muted">(optional)</span>
+    <input name="title_contains" maxlength="200" value="{{ form.get('title_contains') or '' }}" placeholder="e.g. Isla">
+  </label>
+</div>
+<fieldset class="choices">
+  <legend>What to collect</legend>
+  {% for key, (label, help) in modes.items() %}
+  <label class="choice"><input type="radio" name="mode" value="{{ key }}" {% if form.get('mode', 'product') == key %}checked{% endif %}>
+    <span><strong>{{ label }}</strong><span class="muted small">{{ help }}</span></span></label>
+  {% endfor %}
+  <label class="check"><input type="checkbox" name="storefront_products" value="1" {% if form.get('storefront_products') %}checked{% endif %}>
+    Also collect each vendor's storefront products <span class="muted small">(only for “Products' vendors”)</span></label>
+</fieldset>

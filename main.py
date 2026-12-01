@@ -47,12 +47,15 @@ def _run_request(
     storefront_products: bool,
     recursive_vendors: bool,
     product_filter: ProductFilter,
+    source: str = "cli",
+    requested_by: Optional[str] = None,
 ) -> ExtractionRunRequest:
-    """Describe this CLI job for the ``extraction_runs`` table."""
+    """Describe this job for the ``extraction_runs`` table."""
     config_json = config.model_dump_json() if hasattr(config, "model_dump_json") else ""
     return ExtractionRunRequest(
         marketplace=marketplace,
-        source="cli",
+        source=source,
+        requested_by=requested_by,
         config_hash=hashlib.sha256(config_json.encode("utf-8")).hexdigest(),
         metadata={
             "extraction": extraction.value,
@@ -74,8 +77,14 @@ async def _run_cli(
     headless: bool,
     database_url: str,
     product_title_contains: Optional[str] = None,
+    source: str = "cli",
+    requested_by: Optional[str] = None,
 ) -> None:
-    """Build the workflow dependencies and execute one CLI job."""
+    """Build the workflow dependencies and execute one extraction job.
+
+    ``source`` is recorded on the extraction run (``job:<id>`` for jobs started
+    from the interface, so the worker can link the run back to its job).
+    """
     logger = configure_logging(
         os.getenv("LOG_DIRECTORY", "logs"), level=_configured_log_level()
     )
@@ -114,7 +123,7 @@ async def _run_cli(
                     recursive_vendors=recursive_vendors,
                     run_request=_run_request(
                         marketplace, config, extraction, storefront_products,
-                        recursive_vendors, product_filter,
+                        recursive_vendors, product_filter, source, requested_by,
                     ),
                 )
                 logger.info("CLI workflow complete; beginning browser cleanup")
@@ -242,6 +251,30 @@ def create_user_command(
         except UserError as exc:
             raise typer.BadParameter(str(exc)) from exc
     typer.echo(f"Created {'admin ' if user.is_admin else ''}user {user.username}")
+
+
+@app.command("worker")
+def worker_command(
+    once: bool = typer.Option(False, "--once", help="Run at most one job, then exit."),
+    poll_seconds: float = typer.Option(10.0, "--poll-seconds", min=1),
+    database_url: Optional[str] = typer.Option(None, "--database-url", envvar="DATABASE_URL"),
+) -> None:
+    """Run jobs started from the web interface and queue due schedules."""
+    from identity.sync import session_factory_for
+    from jobs.worker import Worker
+
+    if not database_url:
+        raise typer.BadParameter("DATABASE_URL or --database-url is required")
+    configure_logging(os.getenv("LOG_DIRECTORY", "logs"), level=_configured_log_level())
+    worker = Worker(session_factory_for(database_url), database_url)
+    if once:
+        ran = worker.tick()
+        typer.echo("Ran one job." if ran else "No job waiting.")
+        return
+    try:
+        worker.run_forever(poll_seconds)
+    except KeyboardInterrupt:
+        typer.echo("Worker stopped.")
 
 
 _TOP_LEVEL_FLAGS = {"--help", "-h", "--install-completion", "--show-completion"}

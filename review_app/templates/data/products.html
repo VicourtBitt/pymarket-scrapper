@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Products{% endblock %}
+{% block content %}
+<div class="heading">
+  <h1>Products</h1>
+  <a class="button" href="{{ url_for('data.products_csv', **query_args) }}">Export CSV</a>
+</div>
+
+<form class="filters" method="get" role="search">
+  <label class="grow">Search <input name="q" type="search" value="{{ filters.q or '' }}" placeholder="Title or product ID"></label>
+  <label>Marketplace
+    <select name="marketplace">
+      <option value="">all</option>
+      {% for marketplace in marketplaces %}<option value="{{ marketplace }}" {% if filters.marketplace == marketplace %}selected{% endif %}>{{ marketplace }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Vendor ID <input name="vendor" value="{{ filters.vendor or '' }}"></label>
+  <label>Price from <input name="min_price" type="number" min="0" step="0.01" value="{{ filters.min_price if filters.min_price is not none else '' }}"></label>
+  <label>to <input name="max_price" type="number" min="0" step="0.01" value="{{ filters.max_price if filters.max_price is not none else '' }}"></label>
+  <label>ERP link
+    <select name="link">
+      <option value="">any</option>
+      <option value="linked" {% if filters.link == 'linked' %}selected{% endif %}>linked</option>
+      <option value="unlinked" {% if filters.link == 'unlinked' %}selected{% endif %}>not linked</option>
+    </select>
+  </label>
+  <label>Sort
+    <select name="sort">
+      <option value="updated" {% if filters.sort == 'updated' %}selected{% endif %}>recently updated</option>
+      <option value="title" {% if filters.sort == 'title' %}selected{% endif %}>title</option>
+      <option value="price_asc" {% if filters.sort == 'price_asc' %}selected{% endif %}>lowest price</option>
+      <option value="price_desc" {% if filters.sort == 'price_desc' %}selected{% endif %}>highest price</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" name="missing_price" value="1" {% if filters.missing_price %}checked{% endif %}> No price</label>
+  <label class="check"><input type="checkbox" name="missing_vendor" value="1" {% if filters.missing_vendor %}checked{% endif %}> No vendor</label>
+  <button type="submit">Apply</button>
+</form>
+
+{% if rows %}
+<p class="muted small">{{ "{:,}".format(total) }} products</p>
+<div class="table-wrap">
+<table class="grid clickable">
+  <thead><tr><th>Product</th><th>Marketplace</th><th class="num">Price</th><th>Vendor</th><th>ERP</th><th>Updated</th></tr></thead>
+  <tbody>
+  {% for product, vendor_name in rows %}
+  <tr>
+    <td><a class="row-link" href="{{ url_for('data.product', marketplace=product.marketplace, product_id=product.product_id) }}">{{ product.title }}</a>
+      <div class="muted small">{{ product.product_id }}</div></td>
+    <td>{{ product.marketplace }}</td>
+    <td class="num">{% if product.price and product.price > 0 %}{{ product.price | money(product.currency) }}{% else %}<span class="warn-text">no price</span>{% endif %}</td>
+    <td>{% if product.vendor_id %}<a class="above-row" href="{{ url_for('data.vendor', marketplace=product.marketplace, vendor_id=product.vendor_id) }}">{{ vendor_name or product.vendor_id }}</a>{% else %}<span class="warn-text">no vendor</span>{% endif %}</td>
+    <td>{% if product.external_product_id %}<span class="badge state-linked">{{ product.external_product_id }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{{ product.updated_at | when }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<nav class="pager">
+  {% if page > 1 %}<a href="{{ url_for('data.products', page=page - 1, **query_args) }}">← Previous</a>{% endif %}
+  <span class="muted">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ url_for('data.products', page=page + 1, **query_args) }}">Next →</a>{% endif %}
+</nav>
+{% else %}
+<p class="empty">No products match these filters.</p>
+{% endif %}
+{% endblock %}

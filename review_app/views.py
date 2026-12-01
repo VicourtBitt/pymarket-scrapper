@@ -261,6 +261,10 @@ def users():
                     user.is_active = not user.is_active
                     session.commit()
                     flash(f"User {user.username} {'activated' if user.is_active else 'deactivated'}.", "success")
+                elif operation == "toggle_run_jobs":
+                    user.can_run_jobs = not user.can_run_jobs
+                    session.commit()
+                    flash(f"{user.username} {'can now' if user.can_run_jobs else 'can no longer'} start runs.", "success")
                 elif operation == "reset_password":
                     set_password(session, user, request.form.get("password", ""))
                     flash(f"Password of {user.username} changed.", "success")
