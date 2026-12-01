@@ -56,6 +56,8 @@ and [API reference](docs/api.rst) for the module-level details.
 | `models/` | Pydantic contracts, configuration loading, and SQLAlchemy models |
 | `configs/` | Marketplace YAML configuration, including Amazon selectors |
 | `alembic/` | Database migration configuration and revisions |
+| `identity/` | Identity resolution: external source, scoring, sync and review actions |
+| `review_app/` | Flask review interface (queue, comparison, history, users) |
 | `db_init/` | PostgreSQL container init script creating the application role |
 | `tests/` | Unit and workflow tests |
 | `docs/` | Sphinx setup, architecture, setup, and API documentation |
@@ -204,6 +206,38 @@ python main.py --recursive-vendors --database-url "$DATABASE_URL"
 
 Unit tests drive `ExtractionWorkflow` with fake crawlers and sinks, without
 launching a browser or connecting to a database.
+
+## Identity resolution and review
+
+Scraped vendors and products can be linked to records in an external database
+(for example an ERP), filling `vendors.external_id` and
+`products.external_product_id`. The external target table, column mapping,
+scoring signals and thresholds are configured in `configs/identity/*.yml`; the
+examples there must be adapted to your tables. The external database is only
+read, so give `EXTERNAL_DATABASE_URL` read-only credentials.
+
+```bash
+alembic upgrade head
+python main.py sync-identities --entity vendor --dry-run   # preview scores
+python main.py sync-identities --entity vendor
+```
+
+Clear matches (by default ≥ 95%, a clear lead over the runner-up, and a CNPJ
+on both sides) are linked automatically; the rest wait for an analyst. A sync
+never changes a decision made by a person.
+
+The review interface is a Flask app:
+
+```bash
+python main.py create-user --username admin --admin       # first account
+export REVIEW_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+flask --app review_app run                                # local; use HTTPS + gunicorn in production
+```
+
+Set `REVIEW_SECURE_COOKIES=false` only for local HTTP testing. Analysts compare
+each scraped record with its candidates field by field, accept one, reject
+candidates or mark "none of these"; admins manage accounts. Every decision is
+recorded in the history.
 
 ## Test
 

@@ -97,7 +97,15 @@ every product loaded by the search pipeline as a `ProductObservation`.
 
 ---
 
-## 6. Identity Resolution & Review (Sprint 4) — design, not implemented
+## 6. Identity Resolution & Review (Sprint 4)
+
+> **Implemented** (steps 1-3 of §6.6): `identity/`, `review_app/`, migration
+> 0005, `sync-identities` and `create-user`. Differences from the design below:
+> the review screens use plain forms with redirect-after-post (each decision
+> opens the next record) instead of htmx; names use the stricter `fuzzy_name`
+> comparer; automatic links also need `min_auto_evidence` (by default the CNPJ
+> on both sides), so name-only matches always go to review; and once a person
+> has acted on a record, a sync never decides it automatically.
 
 **Goal:** Link scraped vendors and products to their records in an external
 database (for example the ERP), filling `vendors.external_id` and

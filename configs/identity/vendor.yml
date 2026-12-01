@@ -24,13 +24,14 @@ narrowing:
 
 signals:
   cnpj:       {comparer: exact, normalize: digits, weight: 0.6, decisive: true}
-  name:       {comparer: fuzzy_token_set, normalize: casefold_unaccent, weight: 0.25}
-  trade_name: {comparer: fuzzy_token_set, normalize: casefold_unaccent, weight: 0.05}
+  name:       {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.25}
+  trade_name: {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.05}
   phone:      {comparer: exact, normalize: digits, weight: 0.1}
 
 thresholds:
   auto_accept: 95        # link without review
   review_floor: 60       # discard candidates below
   ambiguity_margin: 10   # top must beat the runner-up by this to auto-link
+  min_auto_evidence: 0.5 # share of signal weight both sides must have (CNPJ here)
 
 max_candidates: 5

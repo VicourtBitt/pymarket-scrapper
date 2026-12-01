@@ -55,7 +55,12 @@ def _compare(signal: Signal, local: Any, external: Any) -> Optional[float]:
     if signal.comparer == "exact":
         return 1.0 if left == right else 0.0
     if signal.comparer == "fuzzy_token_set":
+        # Generous: a name contained in a longer one scores 100.
         return fuzz.token_set_ratio(left, right) / 100.0
+    if signal.comparer == "fuzzy_name":
+        # Word order does not matter, but extra or missing words lower the
+        # score ("Agro" vs "Agro Verde Comercio" is not a match).
+        return (fuzz.token_set_ratio(left, right) + fuzz.token_sort_ratio(left, right)) / 200.0
     raise ValueError(f"Unknown comparer {signal.comparer!r}")
 
 
@@ -108,6 +113,17 @@ def _first(value: Any) -> Any:
     return values[0] if values else None
 
 
+def evidence(config: IdentityConfig, breakdown: dict[str, Any]) -> float:
+    """Share of the configured signal weight that both sides could compare."""
+    total = sum(signal.weight for signal in config.signals.values())
+    present = sum(
+        config.signals[name].weight
+        for name, entry in breakdown.items()
+        if name in config.signals and entry.get("similarity") is not None
+    )
+    return present / total if total else 0.0
+
+
 def decide(config: IdentityConfig, local: dict[str, Any], rows: list[dict[str, Any]]) -> Decision:
     """Score external rows and apply the thresholds."""
     thresholds = config.thresholds
@@ -121,8 +137,10 @@ def decide(config: IdentityConfig, local: dict[str, Any], rows: list[dict[str, A
         return Decision(NO_MATCH, [])
     top = kept[0]
     runner_up = kept[1].score if len(kept) > 1 else None
-    if top.score >= thresholds.auto_accept and (
-        runner_up is None or top.score - runner_up >= thresholds.ambiguity_margin
+    if (
+        top.score >= thresholds.auto_accept
+        and evidence(config, top.signals) >= thresholds.min_auto_evidence
+        and (runner_up is None or top.score - runner_up >= thresholds.ambiguity_margin)
     ):
         return Decision(LINKED, kept)
     return Decision(PENDING_REVIEW, kept)

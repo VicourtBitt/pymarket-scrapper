@@ -29,6 +29,24 @@ Crawlers
 .. automodule:: crawlers.registry
    :members:
 
+Identity resolution
+-------------------
+
+.. automodule:: identity.config
+   :members:
+
+.. automodule:: identity.source
+   :members:
+
+.. automodule:: identity.scoring
+   :members:
+
+.. automodule:: identity.sync
+   :members:
+
+.. automodule:: identity.review
+   :members:
+
 Pipeline
 --------
 

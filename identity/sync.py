@@ -1,6 +1,7 @@
 """``sync-identities``: score local records against the external table.
 
 Rules (ARCHITECTURE_ROADMAP.md §6):
+
 * a resolution decided by a person is never changed by a sync;
 * rejected candidates are never offered again;
 * once a person has acted on a record (for example rejected one candidate),

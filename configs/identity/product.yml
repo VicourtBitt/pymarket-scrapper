@@ -19,13 +19,14 @@ narrowing:
 
 signals:
   ean:   {comparer: exact, normalize: digits, weight: 0.5, decisive: true}
-  title: {comparer: fuzzy_token_set, normalize: casefold_unaccent, weight: 0.3}
-  brand: {comparer: fuzzy_token_set, normalize: casefold_unaccent, weight: 0.1}
+  title: {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.3}
+  brand: {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.1}
   price: {comparer: numeric_proximity, weight: 0.1, tolerance: 0.3}
 
 thresholds:
   auto_accept: 95
   review_floor: 60
   ambiguity_margin: 10
+  min_auto_evidence: 0.5
 
 max_candidates: 5

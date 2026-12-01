@@ -387,3 +387,27 @@ def test_users_are_unique_case_insensitively_and_authenticate(local_db) -> None:
         assert authenticate(session, "ANA", "a-long-password").is_admin is True
         assert authenticate(session, "ana", "wrong-password") is None
         assert authenticate(session, "nobody", "a-long-password") is None
+
+
+def test_fuzzy_name_does_not_treat_a_subset_as_a_perfect_match() -> None:
+    signals = {"name": {"comparer": "fuzzy_name", "normalize": "casefold_unaccent", "weight": 1}}
+    config = _config(signals=signals, narrowing=[VENDOR_CONFIG["narrowing"][1]])
+    same, _ = score(config, {"name": "Verde Agro Comercio"}, {"name": "Agro Verde Comércio"})
+    subset, _ = score(config, {"name": "Agro"}, {"name": "Agro Verde Comercio"})
+    assert same == 100
+    # Still worth showing to an analyst, but never linked automatically.
+    assert config.thresholds.review_floor <= subset < config.thresholds.auto_accept
+
+    generous = _config(signals={"name": {**signals["name"], "comparer": "fuzzy_token_set"}},
+                       narrowing=[VENDOR_CONFIG["narrowing"][1]])
+    assert score(generous, {"name": "Agro"}, {"name": "Agro Verde Comercio"})[0] == 100
+
+
+def test_name_only_matches_are_never_linked_automatically() -> None:
+    rows = [{"key": "A", "fields": {"cnpj": None, "name": "Agro Verde Comercio"}}]
+    local = {"cnpj": None, "name": "Agro Verde Comercio"}
+    decision = decide(_config(), local, rows)
+    assert decision.state == PENDING_REVIEW and decision.candidates[0].score == 100
+
+    with_cnpj = [{"key": "A", "fields": {"cnpj": "98765432000110", "name": "Agro Verde Comercio"}}]
+    assert decide(_config(), {**local, "cnpj": "98.765.432/0001-10"}, with_cnpj).state == LINKED

@@ -48,7 +48,7 @@ class Signal(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    comparer: Literal["exact", "fuzzy_token_set", "numeric_proximity"]
+    comparer: Literal["exact", "fuzzy_name", "fuzzy_token_set", "numeric_proximity"]
     normalize: NormalizerName = "none"
     weight: float = Field(gt=0)
     decisive: bool = False
@@ -61,6 +61,9 @@ class Thresholds(BaseModel):
     auto_accept: float = Field(default=95, ge=0, le=100)
     review_floor: float = Field(default=60, ge=0, le=100)
     ambiguity_margin: float = Field(default=10, ge=0, le=100)
+    # Share of the total signal weight that must be present on both sides for
+    # an automatic link: a name-only match must never link by itself.
+    min_auto_evidence: float = Field(default=0.5, ge=0, le=1)
 
     @model_validator(mode="after")
     def _ordered(self) -> "Thresholds":

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ item.local_id }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('views.queue', **filter_args) }}">← Back to the queue</a></p>
+<div class="heading">
+  <h1>{{ item.local_snapshot.get('name') or item.local_snapshot.get('title') or item.local_id }}</h1>
+  <span class="badge state-{{ item.state }}">{{ item.state.replace('_', ' ') }}</span>
+</div>
+<p class="muted">
+  {{ item.entity }} <strong>{{ item.local_id }}</strong> on {{ item.marketplace }}
+  {% if local and local.url %} · <a href="{{ local.url }}" rel="noopener noreferrer" target="_blank">open marketplace page</a>{% endif %}
+  {% if item.state != 'pending_review' %}
+    · decided {{ 'automatically' if item.method == 'auto' else 'by ' ~ (item.decider.username if item.decider else 'unknown') }} on {{ item.decided_at | when }}
+    {% if item.external_key %} · linked to <strong>{{ item.external_key }}</strong>{% endif %}
+  {% endif %}
+</p>
+
+<form method="post" action="{{ url_for('views.decide', resolution_id=item.resolution_id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="version" value="{{ item.version }}">
+  {% for key, value in filter_args.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+
+  {% if item.candidates %}
+  <div class="compare-wrap">
+  <table class="grid compare">
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Scraped record</th>
+        {% for candidate in item.candidates %}
+        <th class="candidate status-{{ candidate.status }}">
+          <div>{{ candidate.external_key }}</div>
+          <div class="score">{{ candidate.score | pct }}</div>
+          <div class="small muted">{{ candidate.status }}</div>
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for field in fields %}
+      <tr>
+        <th scope="row">{{ field.name.replace('_', ' ') }}</th>
+        <td>{% if field.local is iterable and field.local is not string %}{{ field.local | join(', ') }}{% else %}{{ field.local if field.local is not none else '—' }}{% endif %}</td>
+        {% for cell in field.cells %}
+        <td class="verdict-{{ cell.verdict }}" title="{{ cell.verdict }}{% if cell.similarity is not none %} ({{ cell.similarity }}%){% endif %}">
+          {{ cell.value if cell.value is not none else '—' }}
+          {% if cell.similarity is not none %}<span class="small sim">{{ cell.similarity | round(0) | int }}%{% if cell.decisive %} · decisive{% endif %}</span>{% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+      {% if pending %}
+      <tr class="actions-row">
+        <th scope="row"></th><td></td>
+        {% for candidate in item.candidates %}
+        <td>
+          {% if candidate.status == open_status %}
+          <button type="submit" class="primary" name="action" value="accept:{{ candidate.candidate_id }}">Accept</button>
+          <button type="submit" name="action" value="reject:{{ candidate.candidate_id }}">Reject</button>
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endif %}
+    </tbody>
+  </table>
+  </div>
+  <p class="legend small"><span class="verdict-match">match</span> <span class="verdict-partial">partial</span> <span class="verdict-conflict">conflict</span> <span class="verdict-missing">missing on one side</span></p>
+  {% else %}
+  <p class="empty">No candidates above the review threshold.</p>
+  {% endif %}
+
+  <label class="note">Note (optional, saved in the history)
+    <textarea name="note" rows="2" maxlength="2000"></textarea>
+  </label>
+  <div class="actions">
+    {% if pending %}
+      <button type="submit" name="action" value="none_of_these" class="danger">None of these</button>
+      <button type="submit" name="action" value="skip">Skip</button>
+    {% else %}
+      <button type="submit" name="action" value="reopen">Reopen for review</button>
+    {% endif %}
+  </div>
+</form>
+
+<h2>History</h2>
+{% if events %}
+<ul class="timeline">
+  {% for event in events %}
+  <li><span class="muted">{{ event.at | when }}</span> <strong>{{ event.action.replace('_', ' ') }}</strong>
+    by {{ event.user.username if event.user else 'sync' }}
+    {% if event.candidate %} · {{ event.candidate.external_key }}{% endif %}
+    {% if event.from_state != event.to_state %} · {{ event.from_state or 'new' }} → {{ event.to_state }}{% endif %}
+    {% if event.note %}<div class="note-text">“{{ event.note }}”</div>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="muted">No events yet.</p>{% endif %}
+{% endblock %}
