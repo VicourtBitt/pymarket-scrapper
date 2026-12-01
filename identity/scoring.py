@@ -12,6 +12,7 @@ from models.identity import LINKED, NO_MATCH, PENDING_REVIEW
 
 @dataclass
 class ScoredCandidate:
+    """An external row with its score and per-signal breakdown."""
     key: str
     score: float
     signals: dict[str, Any]
@@ -20,11 +21,13 @@ class ScoredCandidate:
 
 @dataclass
 class Decision:
+    """The outcome for one local record and the candidates kept."""
     state: str
     candidates: list[ScoredCandidate] = field(default_factory=list)
 
     @property
     def linked_key(self) -> Optional[str]:
+        """External key to link, when the decision is an automatic link."""
         return self.candidates[0].key if self.state == LINKED else None
 
 

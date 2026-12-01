@@ -42,6 +42,7 @@ def _seller_value(seller_info: Any, pattern: re.Pattern[str]) -> list[str]:
 
 
 def vendor_fields(vendor: VendorRecord) -> dict[str, Any]:
+    """Matchable fields of a scraped vendor (see ``VENDOR_FIELDS``)."""
     seller_info = (vendor.metadata_blob or {}).get("seller_info") or {}
     phones = [str(p) for p in (vendor.extracted_phones or []) if p]
     phones += [p for p in _seller_value(seller_info, _PHONE_KEY) if p not in phones]
@@ -56,6 +57,7 @@ def vendor_fields(vendor: VendorRecord) -> dict[str, Any]:
 
 
 def product_fields(product: ProductRecord) -> dict[str, Any]:
+    """Matchable fields of a scraped product (see ``PRODUCT_FIELDS``)."""
     details = (product.metadata_blob or {}).get("details") or {}
     ean = _seller_value(details, _EAN_KEY)
     brand = _seller_value(details, _BRAND_KEY)
@@ -69,6 +71,7 @@ def product_fields(product: ProductRecord) -> dict[str, Any]:
 
 
 def fingerprint(fields: dict[str, Any]) -> str:
+    """Stable hash of the matched local fields, used to detect changes between syncs."""
     encoded = json.dumps(fields, sort_keys=True, default=str, ensure_ascii=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 

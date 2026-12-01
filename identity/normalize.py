@@ -15,10 +15,12 @@ def _text(value: Any) -> Optional[str]:
 
 
 def none(value: Any) -> Optional[str]:
+    """Collapse whitespace only."""
     return _text(value)
 
 
 def digits(value: Any) -> Optional[str]:
+    """Keep digits only (CNPJ, phone, EAN)."""
     text = _text(value)
     if text is None:
         return None
@@ -27,11 +29,13 @@ def digits(value: Any) -> Optional[str]:
 
 
 def casefold(value: Any) -> Optional[str]:
+    """Collapse whitespace and casefold."""
     text = _text(value)
     return text.casefold() if text else None
 
 
 def casefold_unaccent(value: Any) -> Optional[str]:
+    """Casefold and remove accents and punctuation (names, titles)."""
     text = casefold(value)
     if text is None:
         return None
@@ -50,6 +54,7 @@ NORMALIZERS: dict[str, Callable[[Any], Optional[str]]] = {
 
 
 def normalize(name: str, value: Any) -> Optional[str]:
+    """Apply the normalizer called ``name``."""
     return NORMALIZERS[name](value)
 
 

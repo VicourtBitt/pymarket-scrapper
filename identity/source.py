@@ -45,6 +45,7 @@ class ExternalSource:
         self._pg_trgm: Optional[bool] = None
 
     def close(self) -> None:
+        """Release the external connection pool."""
         self.engine.dispose()
 
     # ------------------------------------------------------------------ public

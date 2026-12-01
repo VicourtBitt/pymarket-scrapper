@@ -44,6 +44,7 @@ logger = logging.getLogger("pymarket_scrapper.identity.sync")
 
 @dataclass
 class SyncPreview:
+    """One record's outcome in a ``--dry-run``."""
     marketplace: str
     local_id: str
     state: str
@@ -52,12 +53,14 @@ class SyncPreview:
 
 @dataclass
 class SyncResult:
+    """Counts per outcome, dry-run previews and the sync run ID."""
     counts: Counter = field(default_factory=Counter)
     previews: list[SyncPreview] = field(default_factory=list)
     sync_run_id: Optional[str] = None
 
 
 class IdentitySync:
+    """Run identity resolution for one entity configuration."""
     def __init__(
         self,
         session_factory: Callable[[], Session],
@@ -82,6 +85,10 @@ class IdentitySync:
         dry_run: bool = False,
         force: bool = False,
     ) -> SyncResult:
+        """Process local records (optionally one marketplace, up to ``limit``).
+
+        With ``dry_run`` nothing is written; ``force`` re-scores unchanged automatic decisions.
+        """
         result = SyncResult()
         run_id = None if dry_run else self._start_run(marketplace)
         result.sync_run_id = run_id
@@ -266,6 +273,7 @@ class IdentitySync:
 
 
 def session_factory_for(url: str) -> "sessionmaker[Session]":
+    """Session factory for our database URL."""
     from sqlalchemy import create_engine
 
     return sessionmaker(bind=create_engine(url), expire_on_commit=False)

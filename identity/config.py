@@ -56,6 +56,7 @@ class Signal(BaseModel):
 
 
 class Thresholds(BaseModel):
+    """Score thresholds for the decision policy (percentages and evidence share)."""
     model_config = ConfigDict(extra="forbid")
 
     auto_accept: float = Field(default=95, ge=0, le=100)
@@ -94,6 +95,7 @@ class IdentityConfig(BaseModel):
         return self
 
     def config_hash(self) -> str:
+        """Hash of the configuration, stored with each sync run."""
         return hashlib.sha256(self.model_dump_json(by_alias=True).encode("utf-8")).hexdigest()
 
 

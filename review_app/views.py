@@ -82,6 +82,7 @@ def _filter_args(filters: dict[str, Any]) -> dict[str, str]:
 @bp.route("/")
 @login_required
 def queue():
+    """Paged review queue with state, entity, marketplace and score filters."""
     filters = _filters()
     page = max(1, request.args.get("page", 1, type=int))
     size = current_app.config["QUEUE_PAGE_SIZE"]
@@ -138,6 +139,7 @@ def _field_rows(resolution: IdentityResolution) -> list[dict[str, Any]]:
 @bp.route("/resolutions/<resolution_id>")
 @login_required
 def resolution(resolution_id: str):
+    """Field-by-field comparison of a local record and its candidates."""
     item = db().get(IdentityResolution, resolution_id)
     if item is None:
         abort(404)
@@ -165,6 +167,7 @@ def _next_pending(current: IdentityResolution, filters: dict[str, Any]) -> Optio
 @bp.route("/resolutions/<resolution_id>/decide", methods=["POST"])
 @login_required
 def decide(resolution_id: str):
+    """Apply accept / reject / none_of_these / reopen / skip, then open the next record."""
     session = db()
     action, _, candidate_id = request.form.get("action", "").partition(":")
     version = request.form.get("version", type=int)
@@ -215,6 +218,7 @@ def decide(resolution_id: str):
 @bp.route("/history")
 @login_required
 def history():
+    """Audit log of automatic and human decisions, filterable by user and action."""
     session = db()
     statement = select(IdentityReviewEvent).order_by(IdentityReviewEvent.at.desc())
     username = (request.args.get("user") or "").strip()
@@ -238,6 +242,7 @@ def history():
 @bp.route("/users", methods=["GET", "POST"])
 @admin_required
 def users():
+    """Administrator page: list, create, (de)activate users and set passwords."""
     session = db()
     if request.method == "POST":
         operation = request.form.get("operation")
