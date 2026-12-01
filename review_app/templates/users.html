@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<table class="grid">
+  <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for user in users %}
+  <tr>
+    <td>{{ user.username }}</td>
+    <td>{{ 'admin' if user.is_admin else 'analyst' }}</td>
+    <td>{{ 'active' if user.is_active else 'inactive' }}</td>
+    <td>{{ user.last_login_at | when }}</td>
+    <td class="inline-forms">
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="user_id" value="{{ user.user_id }}">
+        <button type="submit" name="operation" value="toggle_active">{{ 'Deactivate' if user.is_active else 'Activate' }}</button>
+      </form>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="user_id" value="{{ user.user_id }}">
+        <input name="password" type="password" placeholder="new password" minlength="10" autocomplete="new-password" required>
+        <button type="submit" name="operation" value="reset_password">Set password</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<section class="card narrow">
+  <h2>New user</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Username <input name="username" required maxlength="150" autocomplete="off"></label>
+    <label>Password <input name="password" type="password" minlength="10" required autocomplete="new-password"></label>
+    <label class="check"><input type="checkbox" name="is_admin"> Administrator</label>
+    <button type="submit" class="primary" name="operation" value="create">Create user</button>
+  </form>
+</section>
+{% endblock %}

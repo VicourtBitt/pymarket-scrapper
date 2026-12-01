@@ -5,7 +5,7 @@ import hashlib
 import logging
 import os
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import typer
 from playwright.async_api import async_playwright
@@ -15,6 +15,9 @@ from include import LocalizedSanitization, configure_logging, load_environment
 from models import ExtractionRunRequest, ProductItem
 from models.config import MarketplaceConfig, ProductFilter
 from pipeline import ExtractionMode, ExtractionWorkflow, PostgreSQLSink, SQLFilter
+
+if TYPE_CHECKING:
+    from identity import SyncResult
 
 app = typer.Typer(help="Extract marketplace products and vendors.")
 
@@ -122,7 +125,7 @@ async def _run_cli(
         sink.close()
 
 
-@app.command()
+@app.command("extract")
 def cli(
     extraction: ExtractionMode = typer.Option(ExtractionMode.PRODUCT, "--extraction"),
     search: str = typer.Option("sementes multi", "--search"),
@@ -158,6 +161,102 @@ def cli(
         raise typer.Exit(code=1) from exc
 
 
-if __name__ == "__main__":
+def _identity_sync(
+    entity: str,
+    marketplace: Optional[str],
+    limit: Optional[int],
+    dry_run: bool,
+    force: bool,
+    database_url: str,
+    config_dir: Path,
+) -> "SyncResult":
+    from identity import ExternalSource, IdentitySync, load_identity_config
+    from identity.sync import session_factory_for
+
+    config = load_identity_config(entity, config_dir)
+    external_url = os.getenv(config.connection_env)
+    if not external_url:
+        raise typer.BadParameter(
+            f"{config.connection_env} must hold the external database URL (read-only credentials)"
+        )
+    source = ExternalSource(config, external_url)
+    try:
+        return IdentitySync(session_factory_for(database_url), config, source).run(
+            marketplace=marketplace, limit=limit, dry_run=dry_run, force=force
+        )
+    finally:
+        source.close()
+
+
+@app.command("sync-identities")
+def sync_identities(
+    entity: str = typer.Option(..., "--entity", help="vendor or product"),
+    marketplace: Optional[str] = typer.Option(None, "--marketplace"),
+    limit: Optional[int] = typer.Option(None, "--limit", min=1),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Score and print; write nothing."),
+    force: bool = typer.Option(
+        False, "--force", help="Re-score automatic decisions even when local data is unchanged."
+    ),
+    database_url: Optional[str] = typer.Option(None, "--database-url", envvar="DATABASE_URL"),
+    config_dir: Path = typer.Option(
+        Path("configs/identity"), "--config-dir", envvar="IDENTITY_CONFIG_DIR"
+    ),
+) -> None:
+    """Match local records against the external database (read-only)."""
+    if not database_url:
+        raise typer.BadParameter("DATABASE_URL or --database-url is required")
+    configure_logging(os.getenv("LOG_DIRECTORY", "logs"), level=_configured_log_level())
+    try:
+        result = _identity_sync(entity, marketplace, limit, dry_run, force, database_url, config_dir)
+    except typer.BadParameter:
+        raise
+    except Exception as exc:
+        logging.getLogger("pymarket_scrapper.cli").exception("Identity sync failed")
+        raise typer.Exit(code=1) from exc
+    for preview in result.previews:
+        top = ", ".join(f"{key} ({score:.1f}%)" for key, score in preview.top) or "-"
+        typer.echo(f"{preview.marketplace}/{preview.local_id}: {preview.state}  {top}")
+    summary = ", ".join(f"{name}={count}" for name, count in sorted(result.counts.items()))
+    typer.echo(f"{'[dry run] ' if dry_run else ''}{entity}: {summary or 'nothing to do'}")
+
+
+@app.command("create-user")
+def create_user_command(
+    username: str = typer.Option(..., "--username"),
+    admin: bool = typer.Option(False, "--admin"),
+    password: str = typer.Option(
+        ..., "--password", prompt=True, hide_input=True, confirmation_prompt=True,
+        envvar="REVIEW_USER_PASSWORD",
+    ),
+    database_url: Optional[str] = typer.Option(None, "--database-url", envvar="DATABASE_URL"),
+) -> None:
+    """Create a review-application account (the first one should be --admin)."""
+    from identity.sync import session_factory_for
+    from identity.users import UserError, create_user
+
+    if not database_url:
+        raise typer.BadParameter("DATABASE_URL or --database-url is required")
+    with session_factory_for(database_url)() as session:
+        try:
+            user = create_user(session, username, password, is_admin=admin)
+        except UserError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+    typer.echo(f"Created {'admin ' if user.is_admin else ''}user {user.username}")
+
+
+_TOP_LEVEL_FLAGS = {"--help", "-h", "--install-completion", "--show-completion"}
+
+
+def main() -> None:
+    """Entry point; ``python main.py --search ...`` still runs ``extract``."""
+    import sys
+
     load_environment()
-    app()
+    arguments = sys.argv[1:]
+    if arguments and arguments[0].startswith("-") and arguments[0] not in _TOP_LEVEL_FLAGS:
+        arguments = ["extract", *arguments]
+    app(args=arguments)
+
+
+if __name__ == "__main__":
+    main()

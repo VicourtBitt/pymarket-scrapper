@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Queue{% endblock %}
+{% block content %}
+<div class="heading">
+  <h1>Review queue</h1>
+  <ul class="counts">
+    {% for state in states %}<li><span class="badge state-{{ state }}">{{ state.replace('_', ' ') }}</span> {{ counts.get(state, 0) }}</li>{% endfor %}
+  </ul>
+</div>
+
+<form class="filters" method="get">
+  <label>State
+    <select name="state">
+      {% for state in states %}<option value="{{ state }}" {% if filters.state == state %}selected{% endif %}>{{ state.replace('_', ' ') }}</option>{% endfor %}
+      <option value="all" {% if not filters.state %}selected{% endif %}>all</option>
+    </select>
+  </label>
+  <label>Entity
+    <select name="entity">
+      <option value="">all</option>
+      {% for entity in entities %}<option value="{{ entity }}" {% if filters.entity == entity %}selected{% endif %}>{{ entity }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Marketplace
+    <select name="marketplace">
+      <option value="">all</option>
+      {% for marketplace in marketplaces %}<option value="{{ marketplace }}" {% if filters.marketplace == marketplace %}selected{% endif %}>{{ marketplace }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Score from <input name="min_score" type="number" min="0" max="100" step="1" value="{{ filters.min_score if filters.min_score is not none else '' }}"></label>
+  <label>to <input name="max_score" type="number" min="0" max="100" step="1" value="{{ filters.max_score if filters.max_score is not none else '' }}"></label>
+  <label>Sort
+    <select name="sort">
+      <option value="score_desc" {% if filters.sort == 'score_desc' %}selected{% endif %}>highest score first</option>
+      <option value="score_asc" {% if filters.sort == 'score_asc' %}selected{% endif %}>lowest score first</option>
+      <option value="oldest" {% if filters.sort == 'oldest' %}selected{% endif %}>oldest first</option>
+    </select>
+  </label>
+  <button type="submit">Apply</button>
+</form>
+
+{% if rows %}
+<table class="grid">
+  <thead><tr><th>Record</th><th>Entity</th><th>Marketplace</th><th>State</th><th class="num">Top score</th><th class="num">Candidates</th><th>Updated</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+      <td><a href="{{ url_for('views.resolution', resolution_id=row.resolution_id, **filter_args) }}">{{ row.local_snapshot.get('name') or row.local_snapshot.get('title') or row.local_id }}</a>
+        <div class="muted small">{{ row.local_id }}</div></td>
+      <td>{{ row.entity }}</td>
+      <td>{{ row.marketplace }}</td>
+      <td><span class="badge state-{{ row.state }}">{{ row.state.replace('_', ' ') }}</span>{% if row.method %} <span class="muted small">{{ row.method }}</span>{% endif %}</td>
+      <td class="num">{{ row.top_score | pct }}</td>
+      <td class="num">{{ row.candidates | length }}</td>
+      <td>{{ row.updated_at | when }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<nav class="pager">
+  {% if page > 1 %}<a href="{{ url_for('views.queue', page=page - 1, **filter_args) }}">← Previous</a>{% endif %}
+  <span class="muted">Page {{ page }} of {{ pages }} · {{ total }} records</span>
+  {% if page < pages %}<a href="{{ url_for('views.queue', page=page + 1, **filter_args) }}">Next →</a>{% endif %}
+</nav>
+{% else %}
+<p class="empty">Nothing matches these filters.</p>
+{% endif %}
+{% endblock %}

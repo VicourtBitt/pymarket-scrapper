@@ -7,7 +7,7 @@ from pipeline import ExtractionMode
 
 
 def test_cli_exposes_expected_options_without_starting_services() -> None:
-    result = CliRunner().invoke(main.app, ["--help"], terminal_width=300)
+    result = CliRunner().invoke(main.app, ["extract", "--help"], terminal_width=300)
 
     assert result.exit_code == 0
     for option in (
@@ -30,6 +30,7 @@ def test_cli_passes_defaults_and_mode_to_async_workflow(monkeypatch) -> None:
     result = CliRunner().invoke(
         main.app,
         [
+            "extract",
             "--database-url", "sqlite:///test.db", "--extraction", "vendor",
             "--search", "x", "--limit", "3", "--marketplace", "amazon",
             "--sort-strategy", "relevance", "--recursive-vendors",
@@ -173,3 +174,27 @@ def test_run_cli_wires_crawlers_and_workflow_options(monkeypatch) -> None:
     assert run_request.metadata["extraction"] == "vendor"
     assert received["browser_closed"] is True
     assert received["closed"] == 2
+
+
+def test_main_keeps_extract_as_the_default_command(monkeypatch) -> None:
+    received: list[list[str]] = []
+    monkeypatch.setattr(main, "load_environment", lambda: None)
+    monkeypatch.setattr(main, "app", lambda args: received.append(args))
+
+    for argv in (["--search", "x"], ["sync-identities", "--entity", "vendor"], ["--help"]):
+        monkeypatch.setattr("sys.argv", ["main.py", *argv])
+        main.main()
+
+    assert received == [
+        ["extract", "--search", "x"],
+        ["sync-identities", "--entity", "vendor"],
+        ["--help"],
+    ]
+
+
+def test_top_level_help_lists_identity_commands() -> None:
+    result = CliRunner().invoke(main.app, ["--help"], terminal_width=300)
+
+    assert result.exit_code == 0
+    for command in ("extract", "sync-identities", "create-user"):
+        assert command in result.stdout

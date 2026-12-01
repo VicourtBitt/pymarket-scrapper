@@ -18,3 +18,10 @@ from models.config_reader import (
     MarketplaceConfigReader,
     MarketplaceConfigFactory,
 )
+from models.identity import (
+    IdentityCandidate,
+    IdentityResolution,
+    IdentityReviewEvent,
+    IdentitySyncRun,
+    User,
+)
