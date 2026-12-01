@@ -278,8 +278,17 @@ def vendor(marketplace: str, vendor_id: str):
 @bp.route("/runs")
 @login_required
 def runs():
-    """Recent extraction runs (with their searches) and identity syncs."""
+    """Start runs, follow queued jobs, and see recent extraction runs and syncs."""
+    from jobs.queue import active_jobs_exist
+    from models.jobs import ExtractionSchedule, Job
+    from review_app.jobs_views import form_options
+
     session = db()
+    jobs = session.scalars(select(Job).order_by(Job.created_at.desc()).limit(30)).all()
+    upcoming = session.scalars(
+        select(ExtractionSchedule).where(ExtractionSchedule.enabled.is_(True))
+        .order_by(ExtractionSchedule.next_run_at).limit(5)
+    ).all()
     extraction_runs = session.scalars(
         select(ExtractionRun).order_by(ExtractionRun.started_at.desc()).limit(50)
     ).all()
@@ -290,4 +299,8 @@ def runs():
         ):
             searches.setdefault(search.run_id, []).append(search)
     syncs = session.scalars(select(IdentitySyncRun).order_by(IdentitySyncRun.started_at.desc()).limit(50)).all()
-    return render_template("data/runs.html", runs=extraction_runs, searches=searches, syncs=syncs)
+    return render_template(
+        "data/runs.html", runs=extraction_runs, searches=searches, syncs=syncs, jobs=jobs,
+        upcoming=upcoming, active=active_jobs_exist(session), open=request.args.get("open"),
+        **form_options(),
+    )

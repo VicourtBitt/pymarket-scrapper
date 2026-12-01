@@ -56,6 +56,21 @@ Identity resolution
 .. automodule:: identity.users
    :members:
 
+Jobs and schedules
+------------------
+
+.. automodule:: jobs.params
+   :members:
+
+.. automodule:: jobs.queue
+   :members:
+
+.. automodule:: jobs.schedule
+   :members:
+
+.. automodule:: jobs.worker
+   :members:
+
 Review application
 ------------------
 
@@ -72,6 +87,9 @@ Review application
    :members:
 
 .. automodule:: review_app.charts
+   :members:
+
+.. automodule:: review_app.jobs_views
    :members:
 
 Pipeline

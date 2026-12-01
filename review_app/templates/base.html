@@ -17,6 +17,7 @@
       <a href="{{ url_for('data.products') }}" {% if request.endpoint in ('data.products', 'data.product') %}aria-current="page"{% endif %}>Products</a>
       <a href="{{ url_for('data.vendors') }}" {% if request.endpoint in ('data.vendors', 'data.vendor') %}aria-current="page"{% endif %}>Vendors</a>
       <a href="{{ url_for('data.runs') }}" {% if request.endpoint == 'data.runs' %}aria-current="page"{% endif %}>Runs</a>
+      <a href="{{ url_for('jobs.schedules') }}" {% if request.endpoint in ('jobs.schedules', 'jobs.schedule') %}aria-current="page"{% endif %}>Schedules</a>
       {% if current_user.is_admin %}
       <a href="{{ url_for('views.users') }}" {% if request.endpoint == 'views.users' %}aria-current="page"{% endif %}>Users</a>
       {% endif %}

@@ -25,3 +25,4 @@ from models.identity import (
     IdentitySyncRun,
     User,
 )
+from models.jobs import ExtractionSchedule, Job

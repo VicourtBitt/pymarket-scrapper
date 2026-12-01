@@ -57,6 +57,7 @@ and [API reference](docs/api.rst) for the module-level details.
 | `configs/` | Marketplace YAML configuration, including Amazon selectors |
 | `alembic/` | Database migration configuration and revisions |
 | `identity/` | Identity resolution: external source, scoring, sync and review actions |
+| `jobs/` | Job queue, schedules and the worker for runs started from the interface |
 | `review_app/` | Flask app: identity review (queue, comparison, history, users) and data browsing (products, vendors, runs) |
 | `db_init/` | PostgreSQL container init script creating the application role |
 | `tests/` | Unit and workflow tests |
@@ -238,6 +239,18 @@ The same app also has a read-only **data section**: searchable product and
 vendor tables (with "no price" / "no vendor" filters and CSV export), a page
 per product with its details and price-history chart, a page per vendor with
 its products, and the recent extraction runs and identity syncs.
+
+Users with the run permission can also **start extractions and ERP matching
+from the Runs page** and set up **daily or weekly schedules**, without the
+terminal. The web app only queues these jobs; a worker process runs them:
+
+```bash
+python main.py worker
+```
+
+Administrators grant the permission on the Users page. See the "Running
+extractions from the interface" page of the Sphinx docs for limits and
+details.
 
 Set `REVIEW_SECURE_COOKIES=false` only for local HTTP testing. Analysts compare
 each scraped record with its candidates field by field, accept one, reject

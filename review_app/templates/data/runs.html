@@ -1,7 +1,70 @@
 {% extends "base.html" %}
 {% block title %}Runs{% endblock %}
 {% block content %}
-<h1>Runs</h1>
+<div class="heading"><h1>Runs</h1>{% if active %}<span class="muted small" id="refresh-note">Updating automatically while jobs are active</span>{% endif %}</div>
+
+{% if user_can_run() %}
+<div class="panels">
+  <details class="panel" {% if open == 'extraction' %}open{% endif %}>
+    <summary>Start an extraction</summary>
+    <form method="post" action="{{ url_for('jobs.start') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="kind" value="{{ JOB_EXTRACTION }}">
+      {% set form = {} %}
+      {% include "jobs/_extraction_fields.html" %}
+      <div class="actions"><button type="submit" class="primary">Start extraction</button></div>
+    </form>
+  </details>
+  <details class="panel" {% if open == 'sync' %}open{% endif %}>
+    <summary>Update ERP matches</summary>
+    <p class="muted small">Compares the collected vendors or products with the ERP. Clear matches are linked automatically; the rest appear in the review queue.</p>
+    <form method="post" action="{{ url_for('jobs.start') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="kind" value="{{ JOB_IDENTITY_SYNC }}">
+      {% set form = {} %}
+      {% include "jobs/_sync_fields.html" %}
+      <div class="actions"><button type="submit" class="primary">Start matching</button></div>
+    </form>
+  </details>
+</div>
+{% else %}
+<p class="muted">To start extractions from here, ask an administrator to allow it for your account.</p>
+{% endif %}
+
+<h2>Jobs</h2>
+{% if jobs %}
+<div class="table-wrap">
+<table class="grid" {% if active %}data-active-jobs{% endif %}>
+  <thead><tr><th>Status</th><th>What</th><th>Started by</th><th>Queued</th><th>Took</th><th>Result</th><th></th></tr></thead>
+  <tbody>
+  {% for job in jobs %}
+  <tr>
+    <td><span class="badge run-{{ job.status }}">{{ job.status }}</span></td>
+    <td class="small">{{ 'Extraction: ' if job.kind == JOB_EXTRACTION else '' }}{{ describe_params(job.kind, job.params) }}{% if job.marketplace %} <span class="muted">· {{ job.marketplace }}</span>{% endif %}</td>
+    <td class="small">{% if job.schedule %}schedule “{{ job.schedule.name }}”{% elif job.requester %}{{ job.requester.username }}{% else %}—{% endif %}</td>
+    <td>{{ job.created_at | when }}</td>
+    <td>{% if job.started_at and job.finished_at %}{{ ((job.finished_at - job.started_at).total_seconds() | round(0) | int) }} s{% elif job.started_at %}<span class="muted">running…</span>{% else %}—{% endif %}</td>
+    <td class="small">{{ job.summary or '' }}
+      {% if job.error_message %}<details class="tech"><summary>Technical details</summary><code>{{ job.error_message }}</code></details>{% endif %}</td>
+    <td>{% if job.status == 'queued' and (current_user.is_admin or job.requested_by == current_user.user_id) %}
+      <form method="post" action="{{ url_for('jobs.cancel_job', job_id=job.job_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">Cancel</button>
+      </form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="empty">No jobs yet.</p>{% endif %}
+
+<h2>Upcoming schedules <a class="small" href="{{ url_for('jobs.schedules') }}">manage</a></h2>
+{% if upcoming %}
+<ul class="timeline">
+  {% for item in upcoming %}<li><strong>{{ next_local(item) }}</strong> · {{ item.name }} <span class="muted small">{{ describe_schedule(item) }}</span></li>{% endfor %}
+</ul>
+{% else %}<p class="muted">No active schedules.</p>{% endif %}
+
 <h2>Extractions</h2>
 {% if runs %}
 <div class="table-wrap">
@@ -48,3 +111,4 @@
 </div>
 {% else %}<p class="empty">No identity syncs recorded yet.</p>{% endif %}
 {% endblock %}
+{% block scripts %}{% if active %}<script src="{{ url_for('static', filename='runs.js') }}" defer></script>{% endif %}{% endblock %}

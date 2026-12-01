@@ -12,6 +12,7 @@ then persisted through a database sink.
    setup
    architecture
    identity
+   jobs
    api
 
 Indices and tables

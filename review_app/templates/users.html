@@ -3,12 +3,13 @@
 {% block content %}
 <h1>Users</h1>
 <table class="grid">
-  <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr></thead>
+  <thead><tr><th>Username</th><th>Role</th><th>Can start runs</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr></thead>
   <tbody>
   {% for user in users %}
   <tr>
     <td>{{ user.username }}</td>
     <td>{{ 'admin' if user.is_admin else 'analyst' }}</td>
+    <td>{% if user.is_admin %}yes (admin){% else %}{{ 'yes' if user.can_run_jobs else 'no' }}{% endif %}</td>
     <td>{{ 'active' if user.is_active else 'inactive' }}</td>
     <td>{{ user.last_login_at | when }}</td>
     <td class="inline-forms">
@@ -16,6 +17,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="user_id" value="{{ user.user_id }}">
         <button type="submit" name="operation" value="toggle_active">{{ 'Deactivate' if user.is_active else 'Activate' }}</button>
+        {% if not user.is_admin %}<button type="submit" name="operation" value="toggle_run_jobs">{{ 'Remove run permission' if user.can_run_jobs else 'Allow starting runs' }}</button>{% endif %}
       </form>
       <form method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

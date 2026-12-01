@@ -49,7 +49,7 @@ Identity resolution and the review app also use:
 Commands
 --------
 
-``main.py`` is a Typer CLI with three commands:
+``main.py`` is a Typer CLI with four commands:
 
 ``extract``
    Run a marketplace extraction (the default, so ``python main.py --search
@@ -59,6 +59,9 @@ Commands
    :doc:`identity`.
 ``create-user``
    Create a review-app account.
+``worker``
+   Run jobs started from the web interface and scheduled searches; see
+   :doc:`jobs`.
 
 Run ``python main.py <command> --help`` for the options of each command.
 
