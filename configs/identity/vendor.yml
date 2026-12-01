@@ -1,0 +1,36 @@
+# Identity resolution for scraped vendors (ARCHITECTURE_ROADMAP.md §6).
+# The target table and column names below are an EXAMPLE: replace them with
+# the supplier table of your external database.
+entity: vendor
+connection_env: EXTERNAL_DATABASE_URL   # read-only credentials
+
+target:
+  schema: erp
+  table: suppliers
+  key: supplier_code                    # stored in vendors.external_id
+  fields:                               # local field -> external column
+    cnpj: tax_id
+    name: legal_name
+    trade_name: trade_name
+    phone: phone
+
+narrowing:
+  - {strategy: exact, field: cnpj, normalize: digits, variants: [raw, normalized, formatted_cnpj]}
+  - {strategy: prefix, field: name, normalize: casefold_unaccent, length: 6}
+  - {strategy: tokens, field: name, normalize: casefold_unaccent, min_token_length: 4}
+  - {strategy: tokens, field: trade_name, normalize: casefold_unaccent, min_token_length: 4}
+  # Optional, PostgreSQL with the pg_trgm extension only (skipped elsewhere):
+  # - {strategy: pg_trgm, field: name, threshold: 0.3}
+
+signals:
+  cnpj:       {comparer: exact, normalize: digits, weight: 0.6, decisive: true}
+  name:       {comparer: fuzzy_token_set, normalize: casefold_unaccent, weight: 0.25}
+  trade_name: {comparer: fuzzy_token_set, normalize: casefold_unaccent, weight: 0.05}
+  phone:      {comparer: exact, normalize: digits, weight: 0.1}
+
+thresholds:
+  auto_accept: 95        # link without review
+  review_floor: 60       # discard candidates below
+  ambiguity_margin: 10   # top must beat the runner-up by this to auto-link
+
+max_candidates: 5

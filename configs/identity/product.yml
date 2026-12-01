@@ -1,0 +1,31 @@
+# Identity resolution for scraped products. EXAMPLE target table and columns:
+# replace them with the product table of your external database.
+entity: product
+connection_env: EXTERNAL_DATABASE_URL
+
+target:
+  schema: erp
+  table: items
+  key: item_code                        # stored in products.external_product_id
+  fields:
+    ean: barcode
+    title: description
+    brand: brand
+    price: list_price
+
+narrowing:
+  - {strategy: exact, field: ean, normalize: digits, variants: [raw, normalized]}
+  - {strategy: tokens, field: title, normalize: casefold_unaccent, min_token_length: 4}
+
+signals:
+  ean:   {comparer: exact, normalize: digits, weight: 0.5, decisive: true}
+  title: {comparer: fuzzy_token_set, normalize: casefold_unaccent, weight: 0.3}
+  brand: {comparer: fuzzy_token_set, normalize: casefold_unaccent, weight: 0.1}
+  price: {comparer: numeric_proximity, weight: 0.1, tolerance: 0.3}
+
+thresholds:
+  auto_accept: 95
+  review_floor: 60
+  ambiguity_margin: 10
+
+max_candidates: 5
