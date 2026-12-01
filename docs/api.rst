@@ -47,6 +47,27 @@ Identity resolution
 .. automodule:: identity.review
    :members:
 
+.. automodule:: identity.local
+   :members:
+
+.. automodule:: identity.normalize
+   :members:
+
+.. automodule:: identity.users
+   :members:
+
+Review application
+------------------
+
+.. automodule:: review_app
+   :members: create_app, db
+
+.. automodule:: review_app.auth
+   :members:
+
+.. automodule:: review_app.views
+   :members:
+
 Pipeline
 --------
 

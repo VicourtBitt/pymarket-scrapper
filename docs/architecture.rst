@@ -16,6 +16,22 @@ The project separates extraction, transformation, and loading:
 #. Resolved vendor storefronts are scanned afterward and their catalog products
    are upserted without recursively re-entering the search workflow.
 
+Identity resolution
+-------------------
+
+Linking scraped records to an external database is a separate, batch step
+that runs after extraction (:doc:`identity` has the details):
+
+#. ``identity.source.ExternalSource`` reflects the configured external table
+   and shortlists candidates with portable, read-only queries.
+#. ``identity.scoring`` turns per-field signals into a 0-100% confidence and
+   applies the thresholds.
+#. ``identity.sync.IdentitySync`` stores resolutions, candidates and audit
+   events, links clear matches, and never overrides a person's decision.
+#. ``review_app`` lets analysts decide the remaining records through
+   ``identity.review``, which applies each decision and the local external ID
+   in one transaction.
+
 Streaming contract
 ------------------
 

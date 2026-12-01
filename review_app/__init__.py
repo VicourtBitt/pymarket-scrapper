@@ -30,6 +30,10 @@ login_manager.login_message_category = "info"
 
 
 def create_app(overrides: Optional[dict[str, Any]] = None) -> Flask:
+    """Build the review app; ``overrides`` replace settings (tests pass ``ENGINE``).
+
+    Raises ``RuntimeError`` when ``DATABASE_URL`` or ``REVIEW_SECRET_KEY`` is missing.
+    """
     load_environment()
     app = Flask(__name__)
     app.config.update(
@@ -106,19 +110,24 @@ class LoginUser:
 
     @property
     def is_active(self) -> bool:
+        """Inactive accounts are signed out on their next request."""
         return self.row.is_active
 
     @property
     def is_admin(self) -> bool:
+        """Administrators can manage users."""
         return self.row.is_admin
 
     @property
     def username(self) -> str:
+        """The account's username."""
         return self.row.username
 
     @property
     def user_id(self) -> str:
+        """The ``users.user_id`` primary key."""
         return self.row.user_id
 
     def get_id(self) -> str:
+        """Identifier Flask-Login stores in the session."""
         return self.row.user_id

@@ -13,6 +13,7 @@ bp = Blueprint("auth", __name__)
 
 
 def admin_required(view):
+    """Decorator: signed-in administrators only (others get 403)."""
     @wraps(view)
     @login_required
     def wrapper(*args, **kwargs):
@@ -35,6 +36,7 @@ def _safe_next(target: str | None) -> str:
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
+    """Sign-in form; renews the session and redirects to a local ``next`` URL."""
     if current_user.is_authenticated:
         return redirect(url_for("views.queue"))
     if request.method == "POST":
@@ -52,6 +54,7 @@ def login():
 @bp.route("/logout", methods=["POST"])
 @login_required
 def logout():
+    """Sign out (POST only, CSRF-protected)."""
     logout_user()
     session.clear()
     flash("Signed out.", "info")

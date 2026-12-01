@@ -11,6 +11,7 @@ then persisted through a database sink.
 
    setup
    architecture
+   identity
    api
 
 Indices and tables

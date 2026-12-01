@@ -116,6 +116,7 @@ def reject(session: Session, resolution_id: str, expected_version: int, candidat
 
 def none_of_these(session: Session, resolution_id: str, expected_version: int,
                   user_id: str, note: Optional[str] = None) -> IdentityResolution:
+    """Reject every candidate and record the decision as "no match"."""
     resolution = _load(session, resolution_id, expected_version)
     if resolution.state != PENDING_REVIEW:
         raise ReviewError("Only records waiting for review can be changed; reopen it first.")
