@@ -251,3 +251,35 @@ def test_parallel_workers_never_claim_the_same_job(factory) -> None:
     for thread in threads:
         thread.join()
     assert len(claimed) == 1
+
+
+def test_also_viewed_relations_count_sightings_and_never_overwrite_products(factory, database_url) -> None:
+    from models import ProductRecord, ProductRelation
+    from pipeline import PostgreSQLSink
+
+    sink = PostgreSQLSink(database_url, marketplace="amazon")
+    related = [
+        {"relation": "also_viewed", "product_id": "R1", "position": 1, "title": "Short carousel title",
+         "url": "https://example.test/dp/R1", "price": 5.0, "currency": "R$"},
+        {"relation": "also_viewed", "product_id": "R2", "position": 2, "title": "Two", "url": None,
+         "price": None, "currency": None},
+        {"relation": "also_viewed", "product_id": "P1", "position": 3, "title": "Itself"},  # ignored
+    ]
+    try:
+        # R1 is already stored with full details from its own page.
+        sink.load_product({"product_id": "R1", "title": "Full R1 title from its page", "price": 7.5,
+                           "currency": "BRL", "vendor_id": None, "metadata": {"description": "rich"}})
+        for _ in range(2):
+            sink.load_product({"product_id": "P1", "title": "Main", "price": 10, "currency": "BRL",
+                               "vendor_id": None, "metadata": {"description": "main", "related": related}})
+    finally:
+        sink.close()
+    with factory() as session:
+        rows = {r.related_product_id: r for r in session.scalars(select(ProductRelation))}
+        r1, r2 = session.get(ProductRecord, ("amazon", "R1")), session.get(ProductRecord, ("amazon", "R2"))
+        main = session.get(ProductRecord, ("amazon", "P1"))
+    assert set(rows) == {"R1", "R2"} and rows["R1"].times_seen == 2 and rows["R2"].position == 2
+    assert (r1.title, r1.price, r1.metadata_blob) == ("Full R1 title from its page", Decimal("7.5000"),
+                                                      {"description": "rich"})
+    assert (r2.title, r2.price) == ("Two", None)
+    assert "related" not in main.metadata_blob  # stored as relations, not in metadata

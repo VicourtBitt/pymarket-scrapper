@@ -467,3 +467,23 @@ def test_vendor_profile_carries_contacts_and_validates() -> None:
     assert vendor["extracted_emails"] == ["a@acme.com.br"]
     with pytest.raises(ValueError):
         normalize_vendor("", "https://example.test/x", {"name": "No ID"})
+
+
+def test_similar_products_are_requested_only_when_enabled() -> None:
+    calls: list[bool] = []
+
+    class RelatedCrawler(FakeCrawler):
+        async def extract_product_info(self, product_url: str, related: bool = False) -> dict[str, Any]:
+            calls.append(related)
+            details = await super().extract_product_info(product_url)
+            details["related"] = [{"relation": "also_viewed", "product_id": "R1", "position": 1}] if related else []
+            return details
+
+    for enabled in (False, True):
+        sink = FakeSink()
+        workflow = ExtractionWorkflow(crawler=RelatedCrawler([_product("p-1")]), vendor_crawler=FakeVendorCrawler(),
+                                      sink=sink, sql_filter=PassThroughFilter(), collect_related=enabled)
+        asyncio.run(workflow.enrich_and_persist(workflow.crawler.extract_search_items()))
+        product = next(data for kind, data in sink.events if kind == "product")
+        assert ("related" in product["metadata"]) is enabled
+    assert calls == [False, True]

@@ -27,7 +27,7 @@ class AmazonCrawler(BaseCrawler):
             raise ValueError("Amazon marketplace configuration must define base_url")
         return urljoin(self.config.base_url, product_url)
 
-    async def extract_product_info(self, product_url: str) -> dict[str, Any]:
+    async def extract_product_info(self, product_url: str, related: bool = False) -> dict[str, Any]:
         """Extract configured product details from an Amazon product page.
 
         Args:
@@ -107,6 +107,7 @@ class AmazonCrawler(BaseCrawler):
             "description": description,
             "features": features,
             "reviews": reviews,
+            "related": await self._extract_related(selectors) if related else [],
         }
         self.logger.info(
             "product detail completes url=%s vendor_id_present=%s vendor_url_present=%s",
@@ -145,6 +146,61 @@ class AmazonCrawler(BaseCrawler):
         if parts:
             return "".join(parts)
         return (await self._optional_text(getattr(selectors, "price", None))) or ""
+
+    async def _scroll_page(self, steps: int = 8) -> None:
+        """Scroll down in steps so lazily loaded carousels render."""
+        if not hasattr(self.page, "evaluate"):
+            return
+        for _ in range(steps):
+            await self.page.evaluate("window.scrollBy(0, Math.max(window.innerHeight, 800))")
+            await self.page.wait_for_timeout(250)
+
+    async def _extract_related(self, selectors: Any) -> list[dict[str, Any]]:
+        """Read every configured recommendation carousel, skipping ads."""
+        carousels = getattr(selectors, "related", None) or {}
+        if not carousels:
+            return []
+        await self._scroll_page()
+        items: list[dict[str, Any]] = []
+        for relation, carousel in carousels.items():
+            container = self.page.locator(carousel.container).first
+            try:
+                if await container.count() == 0:
+                    self.logger.info("related carousel %s not found", relation)
+                    continue
+                cards = await container.locator(carousel.card).all()
+            except Exception as exc:  # a stale selector must not lose the product
+                self.logger.warning("related carousel %s unreadable: %s", relation, exc)
+                continue
+            position = skipped = 0
+            for card in cards:
+                if position >= carousel.max_items:
+                    break
+                if carousel.sponsored and await card.locator(carousel.sponsored).count() > 0:
+                    skipped += 1
+                    continue
+                product_id = await card.get_attribute(carousel.id_attribute)
+                if not product_id:
+                    # The ID often sits on an inner element of the card.
+                    inner = card.locator(f"[{carousel.id_attribute}]").first
+                    product_id = await inner.get_attribute(carousel.id_attribute) if await inner.count() else None
+                if not product_id or any(i["product_id"] == product_id and i["relation"] == relation for i in items):
+                    continue
+                position += 1
+                href = await self._optional_attribute_from(card, carousel.url, "href")
+                price_text = await self._optional_text_from(card, carousel.price) or ""
+                items.append({
+                    "relation": relation,
+                    "product_id": product_id,
+                    "position": position,
+                    "title": await self._optional_text_from(card, carousel.title),
+                    "url": self._normalize_product_url(href) if href else None,
+                    "price": self.sanitizer.parse_price(price_text) if price_text else None,
+                    "currency": (self.sanitizer.extract_currency_symbol(price_text)
+                                 or self.sanitizer.default_currency_fallback) if price_text else None,
+                })
+            self.logger.info("related carousel %s items=%d sponsored_skipped=%d", relation, position, skipped)
+        return items
 
     async def extract_search_items(
         self, search_term: str, limit: int = 50,

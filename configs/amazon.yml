@@ -91,6 +91,20 @@ product_page:
     title: "a[data-hook='review-title'] span"
     rating: "i[data-hook='review-star-rating'] span"
     text: "span[data-hook='review-body'] span"
+  # Recommendation carousels, read only with --similar-products / "Also collect
+  # similar products". Found by their heading; verify against live pages.
+  related:
+    also_viewed:
+      container: >-
+        div.a-carousel-container:has(h2:has-text("também visualizaram")),
+        div.a-carousel-container:has(h2:has-text("also viewed"))
+      card: "li.a-carousel-card"
+      id_attribute: data-asin
+      title: "div[class*='line-clamp'], .p13n-sc-truncate-desktop-type2"
+      url: "a.a-link-normal"
+      price: ".a-price .a-offscreen, span.p13n-sc-price"
+      sponsored: "span:has-text('Patrocinado'), span:has-text('Sponsored')"
+      max_items: 20
 
 vendor_catalog_page:
   product_card: "div[role=\"list_item\"][data-asin]"

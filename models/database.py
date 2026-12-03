@@ -194,3 +194,30 @@ Index("ix_products_title_trgm", ProductRecord.__table__.c.title,
       postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"})
 Index("ix_vendors_name_trgm", VendorRecord.__table__.c.name,
       postgresql_using="gin", postgresql_ops={"name": "gin_trgm_ops"})
+
+
+class ProductRelation(Base):
+    """A recommendation seen on a product page (e.g. "customers also viewed").
+
+    One row per (product, related product, relation); repeated sightings update
+    ``last_seen_at``, ``position`` and ``times_seen``.
+    """
+
+    __tablename__ = "product_relations"
+    __table_args__ = (
+        ForeignKeyConstraint(["marketplace", "product_id"], ["products.marketplace", "products.product_id"],
+                             ondelete="CASCADE", name="fk_relations_product"),
+        ForeignKeyConstraint(["marketplace", "related_product_id"],
+                             ["products.marketplace", "products.product_id"],
+                             ondelete="CASCADE", name="fk_relations_related_product"),
+        Index("ix_relations_related", "marketplace", "related_product_id"),
+    )
+
+    marketplace: Mapped[str] = mapped_column(String(100), primary_key=True)
+    product_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    related_product_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    relation: Mapped[str] = mapped_column(String(40), primary_key=True)
+    position: Mapped[Optional[int]] = mapped_column()
+    times_seen: Mapped[int] = mapped_column(default=1, nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

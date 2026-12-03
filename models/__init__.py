@@ -6,6 +6,7 @@ from models.database import (
     ExtractionSearch,
     ProductObservation,
     ProductRecord,
+    ProductRelation,
     VendorRecord,
 )
 from models.contracts import ExtractionRunRequest

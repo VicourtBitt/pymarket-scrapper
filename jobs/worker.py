@@ -52,6 +52,7 @@ def run_extraction(job: Job, params: ExtractionJobParams, database_url: str) -> 
         params.sort_strategy, False, params.storefront_products, True, database_url,
         params.title_contains or "",  # "" disables the env-var default filter
         source=source, requested_by=job.requester.username if job.requester else None,
+        collect_related=params.similar_products,
     ))
     from identity.sync import session_factory_for
 

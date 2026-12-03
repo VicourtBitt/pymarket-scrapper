@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from models.config import MarketplaceConfig
 from models.config_reader import ConfigReaderError
@@ -69,6 +69,13 @@ class ExtractionJobParams(BaseModel):
     sort_strategy: Optional[str] = None
     title_contains: Optional[str] = Field(default=None, max_length=200)
     storefront_products: bool = False
+    similar_products: bool = False  # "customers also viewed"; only with mode "all"
+
+    @model_validator(mode="after")
+    def _similar_needs_detail_pages(self) -> "ExtractionJobParams":
+        if self.similar_products and self.mode != "all":
+            raise ValueError("similar products are only collected with “Everything”")
+        return self
 
     @field_validator("search", "title_contains", "sort_strategy", mode="before")
     @classmethod
@@ -101,6 +108,8 @@ class ExtractionJobParams(BaseModel):
             parts.append(f"titles with “{self.title_contains}”")
         if self.storefront_products and self.mode == "vendor":
             parts.append("with storefront products")
+        if self.similar_products:
+            parts.append("with also-viewed products")
         return ", ".join(parts)
 
 

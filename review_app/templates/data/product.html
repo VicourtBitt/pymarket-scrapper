@@ -89,6 +89,38 @@
 </details>
 {% endif %}
 
+{% for relation, rows in related_by.items() %}
+<h2>{{ relation_labels.get(relation, relation.replace('_', ' ').capitalize()) }} ({{ rows | length }})</h2>
+<p class="muted small">From the product page's recommendation carousel; ads are excluded.</p>
+<div class="table-wrap">
+<table class="grid clickable">
+  <thead><tr><th class="num">#</th><th>Product</th><th class="num">Price</th><th class="num">Times seen</th><th>Last seen</th></tr></thead>
+  <tbody>
+  {% for link, other in rows %}
+  <tr>
+    <td class="num">{{ link.position or '—' }}</td>
+    <td><a class="row-link" href="{{ url_for('data.product', marketplace=other.marketplace, product_id=other.product_id) }}">{{ other.title }}</a>
+      <div class="muted small">{{ other.product_id }}</div></td>
+    <td class="num">{% if other.price and other.price > 0 %}{{ other.price | money(other.currency) }}{% else %}—{% endif %}</td>
+    <td class="num">{{ link.times_seen }}</td>
+    <td>{{ link.last_seen_at | when }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endfor %}
+
+{% if appears_in %}
+<h2>Appears in “also viewed” of</h2>
+<ul class="timeline">
+  {% for link, other in appears_in %}
+  <li><a href="{{ url_for('data.product', marketplace=other.marketplace, product_id=other.product_id) }}">{{ other.title }}</a>
+    <span class="muted small">position {{ link.position or '—' }} · last seen {{ link.last_seen_at | when }}</span></li>
+  {% endfor %}
+</ul>
+{% endif %}
+
 {% if description or features %}
 <h2>Description</h2>
 {% if description %}<p class="prose">{{ description }}</p>{% endif %}

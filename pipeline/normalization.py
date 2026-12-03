@@ -59,6 +59,9 @@ def merge_product_details(
         "features": details.get("features", []),
         "reviews": details.get("reviews", []),
     }
+    if details.get("related"):
+        # Carried to the sink, which stores them as product relations.
+        data["metadata"]["related"] = details["related"]
     return ProductItem(**data)
 
 

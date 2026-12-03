@@ -67,6 +67,7 @@ def _extraction_params(form: Any) -> ExtractionJobParams:
         mode=form.get("mode", "product"), limit=form.get("limit") or 50,
         sort_strategy=form.get("sort_strategy") or None, title_contains=form.get("title_contains") or None,
         storefront_products=form.get("storefront_products") == "1",
+        similar_products=form.get("similar_products") == "1",
     )
 
 

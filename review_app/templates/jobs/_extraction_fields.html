@@ -30,4 +30,6 @@
   {% endfor %}
   <label class="check"><input type="checkbox" name="storefront_products" value="1" {% if form.get('storefront_products') %}checked{% endif %}>
     Also collect each vendor's storefront products <span class="muted small">(only for “Products' vendors”)</span></label>
+  <label class="check"><input type="checkbox" name="similar_products" value="1" {% if form.get('similar_products') %}checked{% endif %}>
+    Also collect similar products (“customers also viewed”, ads excluded) <span class="muted small">(only for “Everything”)</span></label>
 </fieldset>

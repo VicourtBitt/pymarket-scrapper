@@ -91,6 +91,27 @@ class ProductPageSelectors(BaseModel):
     description: Optional[str] = None
     features: Optional[str] = None
     reviews: Optional["ReviewPageSelectors"] = None
+    # Recommendation carousels by relation type (e.g. "also_viewed").
+    related: dict[str, "RelatedCarouselSelectors"] = Field(default_factory=dict)
+
+
+class RelatedCarouselSelectors(BaseModel):
+    """One recommendation carousel on a product page.
+
+    Playwright selectors may use ``:has-text()`` to find a carousel by its
+    heading. Cards matching ``sponsored`` (ads) are skipped.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    container: str
+    card: str
+    id_attribute: str = "data-asin"
+    title: Optional[str] = None
+    url: Optional[str] = None
+    price: Optional[str] = None
+    sponsored: Optional[str] = None
+    max_items: int = Field(default=20, ge=1, le=100)
 
 
 class ReviewPageSelectors(BaseModel):

@@ -132,6 +132,7 @@ class ExtractionWorkflow:
         logger: Optional[logging.Logger] = None,
         catalog_limit: int = 50,
         detail_crawler: Optional[BaseCrawler] = None,
+        collect_related: bool = False,
     ) -> None:
         """
         Args:
@@ -144,6 +145,8 @@ class ExtractionWorkflow:
         """
         self.crawler = crawler
         self.detail_crawler = detail_crawler or crawler
+        # Read recommendation carousels ("also viewed") on detail pages.
+        self.collect_related = collect_related
         self.vendor_crawler = vendor_crawler
         self.sink = sink
         self.sql_filter = sql_filter
@@ -250,13 +253,15 @@ class ExtractionWorkflow:
             self._log_vendor_summary()
 
     # ----------------------------------------------------------------- stages
-    async def _details(self, product: ProductItem) -> Optional[dict[str, Any]]:
+    async def _details(self, product: ProductItem, related: bool = False) -> Optional[dict[str, Any]]:
         """Fetch detail fields for one product, logging (not raising) failures."""
         if not product.url:
             self.logger.warning("Skipping detail extraction for %s without URL", product.product_id)
             return None
         try:
-            details = await self.detail_crawler.extract_product_info(str(product.url))
+            url = str(product.url)
+            details = await (self.detail_crawler.extract_product_info(url, related=True) if related
+                             else self.detail_crawler.extract_product_info(url))
         except Exception:
             self.logger.exception("Detail extraction failed for product %s", product.product_id)
             return None
@@ -281,7 +286,7 @@ class ExtractionWorkflow:
 
     async def _enrich(self, stream: AsyncIterator[ProductItem]) -> AsyncIterator[ProductItem]:
         async for product in stream:
-            details = await self._details(product)
+            details = await self._details(product, related=self.collect_related)
             if details is None:
                 # Keep the search-page data even when the detail page failed.
                 yield product

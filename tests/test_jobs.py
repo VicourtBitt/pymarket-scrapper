@@ -271,3 +271,9 @@ def test_explain_other_errors() -> None:
 
     assert "configuration" in explain(ConfigFileError("missing"))
     assert "unexpectedly" in explain(RuntimeError("boom"))
+
+
+def test_similar_products_only_with_everything() -> None:
+    assert _params(mode="all", similar_products=True).describe().endswith("with also-viewed products")
+    with pytest.raises(ValueError, match="Everything"):
+        _params(mode="product", similar_products=True)

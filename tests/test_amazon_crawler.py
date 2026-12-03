@@ -686,3 +686,56 @@ def test_no_contact_patterns_means_no_contacts() -> None:
     vendor = asyncio.run(AmazonVendorCrawler(page, LocalizedSanitization(), detail_config())
                          .extract_vendor_info("https://example.test/vendor"))
     assert (vendor["phones"], vendor["emails"]) == ([], [])
+
+
+def test_also_viewed_carousel_skips_ads_and_reads_inner_ids() -> None:
+    from models.config import RelatedCarouselSelectors
+
+    config = detail_config()
+    config.product_page.related = {"also_viewed": RelatedCarouselSelectors(
+        container=".also-viewed", card=".card", title=".t", url="a", price=".p", sponsored=".ad", max_items=2,
+    )}
+
+    def card(asin: str, title: str, price: str = "", ad: bool = False, inner: bool = False) -> DetailLocator:
+        children = {".t": [DetailLocator(title)], "a": [DetailLocator(attributes={"href": f"/dp/{asin}"})]}
+        if price:
+            children[".p"] = [DetailLocator(price)]
+        if ad:
+            children[".ad"] = [DetailLocator("Patrocinado")]
+        attributes = {} if inner else {"data-asin": asin}
+        if inner:
+            children["[data-asin]"] = [DetailLocator(attributes={"data-asin": asin})]
+        return DetailLocator(attributes=attributes, children=children)
+
+    carousel = DetailLocator(children={".card": [
+        card("AD1", "Sponsored thing", ad=True),
+        card("R1", "Related one", "R$ 19,90"),
+        card("R1", "Duplicate of related one"),
+        card("R2", "Related two", inner=True),
+        card("R3", "Beyond max_items"),
+    ]})
+    page = DetailPage({"#title": DetailLocator("Main"), ".also-viewed": carousel})
+    crawler = AmazonCrawler(page, LocalizedSanitization(decimal_separator=",", thousands_separator=".",
+                                                        currency_fallback="BRL"), config)
+
+    without = asyncio.run(crawler.extract_product_info("/dp/MAIN"))
+    with_related = asyncio.run(crawler.extract_product_info("/dp/MAIN", related=True))
+
+    assert without["related"] == []
+    assert with_related["related"] == [
+        {"relation": "also_viewed", "product_id": "R1", "position": 1, "title": "Related one",
+         "url": "https://example.test/dp/R1", "price": 19.9, "currency": "R$"},
+        {"relation": "also_viewed", "product_id": "R2", "position": 2, "title": "Related two",
+         "url": "https://example.test/dp/R2", "price": None, "currency": None},
+    ]
+
+
+def test_missing_carousel_does_not_lose_the_product() -> None:
+    from models.config import RelatedCarouselSelectors
+
+    config = detail_config()
+    config.product_page.related = {"also_viewed": RelatedCarouselSelectors(container=".nope", card=".card")}
+    page = DetailPage({"#title": DetailLocator("Main")})
+    details = asyncio.run(AmazonCrawler(page, LocalizedSanitization(), config)
+                          .extract_product_info("/dp/MAIN", related=True))
+    assert details["title"] == "Main" and details["related"] == []
