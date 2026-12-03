@@ -121,6 +121,7 @@ def test_run_cli_wires_crawlers_and_workflow_options(monkeypatch) -> None:
 
         async def launch(self, **kwargs: Any) -> _Browser:
             received["headless"] = kwargs["headless"]
+            received["launch_args"] = kwargs["args"]
             return _Browser()
 
     class _Workflow:
@@ -135,10 +136,11 @@ def test_run_cli_wires_crawlers_and_workflow_options(monkeypatch) -> None:
     from types import SimpleNamespace
 
     from crawlers import CrawlerClasses
-    from models.config import BrowserSettings, LocaleSettings
+    from models.config import BrowserSettings, LocaleSettings, NetworkSettings
 
     config = SimpleNamespace(
         marketplace="amazon", locale=LocaleSettings(), browser=BrowserSettings(user_agent="UA"),
+        network=NetworkSettings(stealth=False),
     )
     monkeypatch.setattr(main.MarketplaceConfig, "from_marketplace", staticmethod(lambda *a, **k: config))
     monkeypatch.setattr(main, "PostgreSQLSink", _Closeable)
@@ -157,15 +159,18 @@ def test_run_cli_wires_crawlers_and_workflow_options(monkeypatch) -> None:
     ))
 
     assert received["headless"] is True
+    assert "--disable-blink-features=AutomationControlled" in received["launch_args"]
     assert received["context"] == {"viewport": {"width": 1280, "height": 720}, "user_agent": "UA"}
     assert received["components"] == [
         "crawler", "detail_crawler", "logger", "product_filter", "sink", "sql_filter",
         "vendor_crawler",
     ]
     search_page, detail_page = received["pages"]
-    assert received["crawlers"]["crawler"] == ("crawler", search_page)
-    assert received["crawlers"]["detail_crawler"] == ("crawler", detail_page)
-    assert received["crawlers"]["vendor_crawler"] == ("vendor_crawler", detail_page)
+    # Crawlers get managed pages (they survive proxy rotation) wrapping these.
+    unwrap = lambda pair: (pair[0], pair[1]._page)  # noqa: E731
+    assert unwrap(received["crawlers"]["crawler"]) == ("crawler", search_page)
+    assert unwrap(received["crawlers"]["detail_crawler"]) == ("crawler", detail_page)
+    assert unwrap(received["crawlers"]["vendor_crawler"]) == ("vendor_crawler", detail_page)
     assert received["run"] == (
         ExtractionMode.VENDOR,
         "seeds",

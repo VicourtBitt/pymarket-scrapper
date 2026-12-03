@@ -46,7 +46,7 @@ class AmazonCrawler(BaseCrawler):
 
         normalized_product_url = self._normalize_product_url(product_url)
         self.logger.info("product detail starts url=%s", normalized_product_url)
-        await self.page.goto(normalized_product_url)
+        await self._navigate(normalized_product_url)
         title = await self._optional_text(selectors.title)
         price_text = await self._price_text(selectors)
         vendor_id = None
@@ -178,7 +178,7 @@ class AmazonCrawler(BaseCrawler):
         search_url = f"{self.config.base_url.rstrip('/')}?{urlencode(query)}"
 
         # Going into our search page
-        await self.page.goto(search_url)
+        await self._navigate(search_url)
         items_found: int = 0
         while items_found < limit:
             selectors = self.config.search_page
@@ -248,8 +248,16 @@ class AmazonCrawler(BaseCrawler):
             if items_found < limit:
                 next_button = self.page.locator(selectors.next_page_button).first
                 if await next_button.count() > 0 and await next_button.is_visible():
-                    self.logger.info("Navigating to next page...")
-                    await next_button.click()
-                    await self.page.wait_for_timeout(2000)
+                    href = await next_button.get_attribute("href")
+                    next_url = urljoin(self.page.url, href) if href else None
+                    if next_url and self._is_navigable_http_url(next_url):
+                        # Navigating by URL (not by clicking) lets the anti-block
+                        # layer retry the page or reload it through a new proxy.
+                        self.logger.info("Navigating to next page...")
+                        await self._navigate(next_url)
+                    else:
+                        self.logger.info("Navigating to next page (click)...")
+                        await next_button.click()
+                        await self.page.wait_for_timeout(2000)
                 else:
                     break

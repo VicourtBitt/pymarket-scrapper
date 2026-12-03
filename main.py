@@ -11,6 +11,7 @@ import typer
 from playwright.async_api import async_playwright
 
 from crawlers import crawler_classes
+from crawlers.session import BrowserSession, proxies_from_env
 from include import LocalizedSanitization, configure_logging, load_environment
 from models import ExtractionRunRequest, ProductItem
 from models.config import MarketplaceConfig, ProductFilter
@@ -97,13 +98,17 @@ async def _run_cli(
     sql_filter = SQLFilter[ProductItem](model_class=ProductItem, filters=product_filter)
     try:
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(headless=headless)
+            # Proxies (SCRAPER_PROXIES), stealth and rotation on blocks.
+            browser = BrowserSession(
+                playwright, config.browser, config.network, headless=headless,
+                proxies=proxies_from_env(),
+            )
+            await browser.start()
             try:
-                context = await browser.new_context(**config.browser.context_options())
                 # Search pagination keeps its own page; detail and vendor
                 # requests navigate a second page while the search is paused.
-                search_page = await context.new_page()
-                detail_page = await context.new_page()
+                search_page = await browser.new_page()
+                detail_page = await browser.new_page()
                 sanitizer = LocalizedSanitization.from_locale(config.locale)
                 workflow = ExtractionWorkflow(
                     crawler=classes.crawler(search_page, sanitizer, config),

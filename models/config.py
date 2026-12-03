@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pathlib import Path
 from typing import Optional
 
@@ -121,20 +121,67 @@ class BrowserSettings(BaseModel):
     """Playwright browser-context settings for one marketplace."""
 
     user_agent: Optional[str] = None
+    # Optional pool; each new browser context (start, proxy rotation) takes the next one.
+    user_agents: list[str] = Field(default_factory=list)
     viewport_width: int = 1280
     viewport_height: int = 720
     locale: Optional[str] = None
+    timezone_id: Optional[str] = None
 
-    def context_options(self) -> dict:
+    def context_options(self, user_agent: Optional[str] = None) -> dict:
         """Keyword arguments for ``Browser.new_context``."""
         options: dict = {
             "viewport": {"width": self.viewport_width, "height": self.viewport_height}
         }
-        if self.user_agent:
-            options["user_agent"] = self.user_agent
+        agent = user_agent or self.user_agent
+        if agent:
+            options["user_agent"] = agent
         if self.locale:
             options["locale"] = self.locale
+        if self.timezone_id:
+            options["timezone_id"] = self.timezone_id
         return options
+
+
+class BlockDetection(BaseModel):
+    """How to recognize a robot check or block page (any match counts)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url_contains: list[str] = Field(default_factory=list)
+    title_contains: list[str] = Field(default_factory=list)
+    text_contains: list[str] = Field(default_factory=list)
+    selectors: list[str] = Field(default_factory=list)
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.url_contains or self.title_contains or self.text_contains or self.selectors)
+
+
+class NetworkSettings(BaseModel):
+    """Politeness and resilience for page loads (anti-block layer).
+
+    Proxy addresses are secrets and come from the ``SCRAPER_PROXIES``
+    environment variable, never from YAML.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    backoff_seconds: float = Field(default=2.0, ge=0)
+    backoff_max_seconds: float = Field(default=60.0, ge=0)
+    min_delay_seconds: float = Field(default=0.0, ge=0)
+    max_delay_seconds: float = Field(default=0.0, ge=0)
+    navigation_timeout_seconds: float = Field(default=30.0, gt=0)
+    rotate_proxy_on_block: bool = True
+    stealth: bool = True
+    block_detection: BlockDetection = Field(default_factory=BlockDetection)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "NetworkSettings":
+        if self.max_delay_seconds < self.min_delay_seconds:
+            raise ValueError("max_delay_seconds must not be below min_delay_seconds")
+        return self
 
 
 class MarketplaceConfig(BaseModel):
@@ -152,6 +199,7 @@ class MarketplaceConfig(BaseModel):
     vendor_catalog_page: Optional[VendorCatalogPageSelectors] = None
     locale: LocaleSettings = Field(default_factory=LocaleSettings)
     browser: BrowserSettings = Field(default_factory=BrowserSettings)
+    network: NetworkSettings = Field(default_factory=NetworkSettings)
 
     @classmethod
     def from_marketplace(

@@ -564,3 +564,48 @@ def test_navigation_timeout_keeps_extracting_seller_info() -> None:
     assert vendor["name"] == "Acme Store"
     assert vendor["storefront_url"] == "https://example.test/stores/acme"
     assert vendor["seller_info"] == {"CNPJ:": "12.345.678/0001-90"}
+
+
+def test_search_pagination_navigates_by_url_so_it_can_be_retried() -> None:
+    """The next page is loaded through the anti-block navigation, not a click."""
+    config = detail_config()
+    config.base_url = "https://example.test/s"
+    config.search_page.product_card = ".card"
+    config.search_page.next_page_button = ".next"
+
+    class PagedPage:
+        def __init__(self) -> None:
+            self.url = ""
+            self.visits: list[str] = []
+
+        async def goto(self, url: str, **kwargs: Any) -> None:
+            self.visits.append(url)
+            self.url = url
+
+        async def wait_for_selector(self, selector: str) -> None:
+            return None
+
+        def locator(self, selector: str) -> Any:
+            page_number = 2 if "page=2" in self.url else 1
+            if selector == ".card":
+                return CollectionLocator([DetailLocator(attributes={"data-asin": f"ASIN{page_number}"}, children={
+                    ".title": [DetailLocator(f"Product {page_number}")],
+                    "a": [DetailLocator(attributes={"href": f"/dp/ASIN{page_number}"})],
+                })])
+            if selector == ".next" and page_number == 1:
+                return VisibleLocator(attributes={"href": "/s?k=seeds&page=2"})
+            return EmptyLocator()
+
+    class VisibleLocator(DetailLocator):
+        async def is_visible(self) -> bool:
+            return True
+
+    page = PagedPage()
+    crawler = AmazonCrawler(page, LocalizedSanitization(), config)
+
+    async def collect() -> list[Any]:
+        return [item async for item in crawler.extract_search_items("seeds", limit=2)]
+
+    products = asyncio.run(collect())
+    assert [p.product_id for p in products] == ["ASIN1", "ASIN2"]
+    assert page.visits == ["https://example.test/s?q=seeds", "https://example.test/s?k=seeds&page=2"]

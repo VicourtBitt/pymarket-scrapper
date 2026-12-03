@@ -31,7 +31,7 @@ class AmazonVendorCrawler(BaseVendorCrawler):
         """
         selectors = self.config.vendor_page
         self.logger.info("vendor extraction starts url=%s", vendor_url)
-        await self._goto_dom_ready(vendor_url)
+        await self._navigate(vendor_url)
 
         storefront_url = None
         for storefront_selector in self._selector_alternatives(selectors.storefront_href):
@@ -128,7 +128,7 @@ class AmazonVendorCrawler(BaseVendorCrawler):
                 "Amazon marketplace configuration must define vendor_catalog_page"
             )
         self.logger.info("catalog extraction starts url=%s", catalog_url)
-        await self._goto_dom_ready(catalog_url)
+        await self._navigate(catalog_url)
 
         cards = await self.page.locator(selectors.product_card).all()
         self.logger.info("catalog extraction cards=%d", min(len(cards), limit))

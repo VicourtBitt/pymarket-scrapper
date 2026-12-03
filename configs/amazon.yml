@@ -8,9 +8,37 @@ locale:
   currency_fallback: BRL
 
 browser:
-  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36"
+  # No fixed user agent: an old one that contradicts the real browser version is a
+  # bot fingerprint. Stealth removes the "Headless" marker. To rotate agents,
+  # list current ones under user_agents (each new context takes the next).
   viewport_width: 1280
   viewport_height: 720
+  locale: pt-BR
+  timezone_id: America/Sao_Paulo
+
+# Anti-block layer. Proxies are secrets: set SCRAPER_PROXIES in the environment
+# (comma-separated http://user:pass@host:port); with two or more, a robot check
+# switches to the next proxy before retrying.
+network:
+  max_attempts: 3
+  backoff_seconds: 5
+  backoff_max_seconds: 60
+  min_delay_seconds: 1.5     # random polite pause before every page load
+  max_delay_seconds: 4
+  navigation_timeout_seconds: 30
+  rotate_proxy_on_block: true
+  stealth: true
+  block_detection:           # verify against live pages; any match counts as blocked
+    url_contains:
+      - "/errors/validateCaptcha"
+    selectors:
+      - "form[action*='validateCaptcha']"
+      - "#captchacharacters"
+    title_contains:
+      - "Robot Check"
+    text_contains:
+      - "Digite os caracteres que você vê abaixo"
+      - "Enter the characters you see below"
 
 query_parameters:
   search_key: k
