@@ -128,31 +128,47 @@ class AmazonVendorCrawler(BaseVendorCrawler):
                 "Amazon marketplace configuration must define vendor_catalog_page"
             )
         self.logger.info("catalog extraction starts url=%s", catalog_url)
-        await self._navigate(catalog_url)
+        next_selector = selectors.next_page_button or self.config.search_page.next_page_button
+        id_attribute = selectors.product_id_attribute or self.config.search_page.id_attribute
+        found, page_url, pages = 0, catalog_url, 0
+        while page_url and found < limit and pages < selectors.max_pages:
+            await self._navigate(page_url)
+            pages += 1
+            cards = await self.page.locator(selectors.product_card).all()
+            self.logger.info("catalog page %d cards=%d", pages, len(cards))
+            for card in cards:
+                if found >= limit:
+                    break
+                product_id = await card.get_attribute(id_attribute)
+                if not product_id:
+                    self.logger.warning("Skipping vendor catalog card without product ID")
+                    continue
+                title = await self._optional_text_from(card, self.config.search_page.title)
+                href = await self._optional_attribute_from(card, self.config.search_page.url, "href")
+                price_text = await self._optional_text_from(card, self.config.search_page.price)
+                found += 1
+                yield ProductItem(
+                    product_id=product_id,
+                    title=title or product_id,
+                    # Absolute link: relative hrefs made the "open page" link useless.
+                    url=urljoin(page_url, href) if href else page_url,
+                    price=self.sanitizer.parse_price(price_text or ""),
+                    currency=(
+                        self.sanitizer.extract_currency_symbol(price_text or "")
+                        or self.sanitizer.default_currency_fallback
+                    ),
+                    vendor_id=self.extract_vendor_id(catalog_url),
+                )
+            page_url = await self._next_page_url(next_selector, page_url) if found < limit else None
+        self.logger.info("catalog extraction completes products=%d pages=%d", found, pages)
 
-        cards = await self.page.locator(selectors.product_card).all()
-        self.logger.info("catalog extraction cards=%d", min(len(cards), limit))
-        for card in cards[:limit]:
-            product_id = await card.get_attribute(
-                selectors.product_id_attribute or self.config.search_page.id_attribute
-            )
-            if not product_id:
-                self.logger.warning("Skipping vendor catalog card without product ID")
-                continue
-
-            title = await self._optional_text_from(card, self.config.search_page.title)
-            url = await self._optional_attribute_from(
-                card, self.config.search_page.url, "href"
-            )
-            price_text = await self._optional_text_from(card, self.config.search_page.price)
-            yield ProductItem(
-                product_id=product_id,
-                title=title or product_id,
-                url=url or catalog_url,
-                price=self.sanitizer.parse_price(price_text or ""),
-                currency=(
-                    self.sanitizer.extract_currency_symbol(price_text or "")
-                    or self.sanitizer.default_currency_fallback
-                ),
-                vendor_id=self.extract_vendor_id(catalog_url),
-            )
+    async def _next_page_url(self, selector: str | None, current: str) -> str | None:
+        """Absolute URL of the "next page" link, or None on the last page."""
+        if not selector:
+            return None
+        link = self.page.locator(selector).first
+        if await link.count() == 0:
+            return None
+        href = await link.get_attribute("href")
+        target = urljoin(current, href) if href else None
+        return target if target and target != current and self._is_navigable_http_url(target) else None

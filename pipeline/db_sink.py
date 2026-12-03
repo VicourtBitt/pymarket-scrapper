@@ -4,8 +4,8 @@ import logging
 from collections.abc import Iterator
 from typing import Any, Callable, Dict, Optional
 
-from sqlalchemy import create_engine, func, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import JSON, cast, create_engine, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import sessionmaker
 from models import (
     ExtractionRun,
@@ -154,11 +154,21 @@ class PostgreSQLSink:
             metadata_blob=product_data.get('metadata', {})
         )
 
-        update_dict = {c.name: c for c in stmt.excluded if not c.primary_key}
+        # created_at is when the product was first seen; never overwrite it.
+        update_dict = {c.name: c for c in stmt.excluded if not c.primary_key and c.name != "created_at"}
         # A run that could not resolve the vendor (search-only mode, a failed
         # vendor page) must not erase a vendor link stored by an earlier run.
         update_dict["vendor_id"] = func.coalesce(
             stmt.excluded.vendor_id, ProductRecord.__table__.c.vendor_id
+        )
+        # Merge metadata (top-level keys) instead of replacing it: a search-only
+        # run carries no details and must not erase the description, features
+        # and reviews stored by an earlier detail run.
+        update_dict["metadata_blob"] = cast(
+            cast(ProductRecord.__table__.c.metadata_blob, JSONB).op("||")(
+                cast(stmt.excluded.metadata_blob, JSONB)
+            ),
+            JSON,
         )
         upsert_stmt = stmt.on_conflict_do_update(
             index_elements=['marketplace', 'product_id'],

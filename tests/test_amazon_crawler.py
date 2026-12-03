@@ -609,3 +609,46 @@ def test_search_pagination_navigates_by_url_so_it_can_be_retried() -> None:
     products = asyncio.run(collect())
     assert [p.product_id for p in products] == ["ASIN1", "ASIN2"]
     assert page.visits == ["https://example.test/s?q=seeds", "https://example.test/s?k=seeds&page=2"]
+
+
+def test_vendor_catalog_follows_pages_until_the_limit_with_absolute_links() -> None:
+    config = detail_config()
+    config.search_page.next_page_button = ".next"
+
+    class StorePage:
+        def __init__(self) -> None:
+            self.url = ""
+            self.visits: list[str] = []
+
+        async def goto(self, url: str, **kwargs: Any) -> None:
+            self.visits.append(url)
+            self.url = url
+
+        def locator(self, selector: str) -> Any:
+            number = int(self.url.rsplit("page=", 1)[1]) if "page=" in self.url else 1
+            if selector == ".catalog-card":
+                return CollectionLocator([
+                    DetailLocator(attributes={"data-asin": f"P{number}-{i}"}, children={
+                        ".title": [DetailLocator(f"Item {number}-{i}")],
+                        "a": [DetailLocator(attributes={"href": f"/dp/P{number}-{i}"})],
+                    }) for i in (1, 2)
+                ])
+            if selector == ".next" and number < 9:
+                return DetailLocator(attributes={"href": f"/store?page={number + 1}"})
+            return EmptyLocator()
+
+    page = StorePage()
+    crawler = AmazonVendorCrawler(page, LocalizedSanitization(), config)
+
+    async def collect(limit: int) -> list[Any]:
+        return [item async for item in crawler.extract_vendor_catalog("https://example.test/store", limit=limit)]
+
+    products = asyncio.run(collect(5))
+    assert [p.product_id for p in products] == ["P1-1", "P1-2", "P2-1", "P2-2", "P3-1"]
+    assert str(products[0].url) == "https://example.test/dp/P1-1"
+    assert page.visits == ["https://example.test/store", "https://example.test/store?page=2",
+                           "https://example.test/store?page=3"]
+
+    config.vendor_catalog_page.max_pages = 2  # a safety cap on odd storefronts
+    page.visits.clear()
+    assert len(asyncio.run(collect(100))) == 4 and len(page.visits) == 2

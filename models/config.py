@@ -108,6 +108,10 @@ class VendorCatalogPageSelectors(BaseModel):
 
     product_card: Optional[str] = None
     product_id_attribute: Optional[str] = None
+    # Defaults to search_page.next_page_button (storefronts are search pages on Amazon).
+    next_page_button: Optional[str] = None
+    max_pages: int = Field(default=20, ge=1, le=200)
+
 
 class LocaleSettings(BaseModel):
     """Number and currency conventions used by ``LocalizedSanitization``."""

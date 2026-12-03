@@ -103,14 +103,19 @@ def test_sink_upserts_records_runs_and_keeps_vendor_links(factory, database_url)
         sink.start_search("seeds", None, 10)
         sink.load_product({"product_id": "P1", "title": "Seeds", "price": 10, "currency": "BRL", "vendor_id": "S1"})
         sink.finish_search("succeeded", 1)
-        # A later search-only run must not erase the stored vendor link.
-        sink.load_product({"product_id": "P1", "title": "Seeds v2", "price": 9.5, "currency": "BRL", "vendor_id": None})
+        sink.load_product({"product_id": "P1", "title": "Seeds", "price": 10, "currency": "BRL", "vendor_id": "S1",
+                           "metadata": {"details": {"Marca": "Isla"}, "description": "Good seeds"}})
+        # A later search-only run must not erase the stored vendor link or details.
+        sink.load_product({"product_id": "P1", "title": "Seeds v2", "price": 9.5, "currency": "BRL", "vendor_id": None,
+                           "metadata": {"badge": "best seller"}})
         sink.finish_run("succeeded", 1)
     finally:
         sink.close()
     with factory() as session:
         product = session.get(ProductRecord, ("amazon", "P1"))
         assert (product.title, product.price, product.vendor_id) == ("Seeds v2", Decimal("9.5000"), "S1")
+        assert product.metadata_blob == {"details": {"Marca": "Isla"}, "description": "Good seeds", "badge": "best seller"}
+        assert product.created_at < product.updated_at  # first-seen date survives updates
         assert session.scalar(select(ProductObservation.position)) == 1
 
 
