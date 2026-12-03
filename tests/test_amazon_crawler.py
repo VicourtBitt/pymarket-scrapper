@@ -652,3 +652,37 @@ def test_vendor_catalog_follows_pages_until_the_limit_with_absolute_links() -> N
     config.vendor_catalog_page.max_pages = 2  # a safety cap on odd storefronts
     page.visits.clear()
     assert len(asyncio.run(collect(100))) == 4 and len(page.visits) == 2
+
+
+def test_vendor_contacts_are_extracted_and_normalized() -> None:
+    config = detail_config()
+    config.vendor_page.contact_info = ".contact"
+    config.vendor_page.contact_patterns = {
+        "phones": r"(?<![\d+])(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}(?!\d)",
+        "emails": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}",
+    }
+    rows = [
+        DetailLocator(children={"span.a-text-bold": [DetailLocator(key)],
+                                "span:not(.a-text-bold)": [DetailLocator(value)]})
+        for key, value in [("CNPJ:", "62246912000103"), ("Número de telefone:", "31997606208"),
+                           ("Endereço:", "Rua X, 100, CEP 30140-071")]
+    ]
+    page = DetailPage({
+        ".vendor-name": DetailLocator("Acme"),
+        "#page-section-detail-seller-info .a-box-inner > div.a-row.a-spacing-none": rows,
+        ".contact": DetailLocator("SAC (31) 99760-6208 ou Vendas@Acme.com.br"),
+    })
+    crawler = AmazonVendorCrawler(page, LocalizedSanitization(phone_country_code="55"), config)
+
+    vendor = asyncio.run(crawler.extract_vendor_info("https://example.test/vendor"))
+
+    # The same number written two ways is stored once; the CNPJ and CEP are not phones.
+    assert vendor["phones"] == ["+5531997606208"]
+    assert vendor["emails"] == ["vendas@acme.com.br"]
+
+
+def test_no_contact_patterns_means_no_contacts() -> None:
+    page = DetailPage({".vendor-name": DetailLocator("Acme")})
+    vendor = asyncio.run(AmazonVendorCrawler(page, LocalizedSanitization(), detail_config())
+                         .extract_vendor_info("https://example.test/vendor"))
+    assert (vendor["phones"], vendor["emails"]) == ([], [])

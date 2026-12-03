@@ -9,7 +9,8 @@ class LocalizedSanitization:
     Can be configured per region (e.g., US vs Brazil number formats).
     """
 
-    def __init__(self, decimal_separator: str = ".", thousands_separator: str = ",", currency_fallback: str = "") -> None:
+    def __init__(self, decimal_separator: str = ".", thousands_separator: str = ",", currency_fallback: str = "",
+                 phone_country_code: Optional[str] = None) -> None:
         self.decimal_separator = decimal_separator
         self.thousands_separator = thousands_separator
         self.numeric_regex = re.compile(
@@ -17,6 +18,7 @@ class LocalizedSanitization:
         )
         self.currency_regex = re.compile(r"([$€£¥₹₽¢₩₪₫฿]|R\$|[A-Z]{3})")
         self.default_currency_fallback = currency_fallback
+        self.phone_country_code = re.sub(r"\D", "", phone_country_code or "") or None
         self.logger = logging.getLogger("sanitization")
 
     @classmethod
@@ -26,6 +28,7 @@ class LocalizedSanitization:
             decimal_separator=getattr(locale, "decimal_separator", "."),
             thousands_separator=getattr(locale, "thousands_separator", ","),
             currency_fallback=getattr(locale, "currency_fallback", ""),
+            phone_country_code=getattr(locale, "phone_country_code", None),
         )
 
     def parse_price(self, raw_price: str) -> float:
@@ -74,3 +77,28 @@ class LocalizedSanitization:
             if key.casefold() in {"seller", "sellerid"} and value:
                 return value
         return None
+
+    def normalize_phone(self, raw: str) -> Optional[str]:
+        """``(31) 99760-6208`` -> ``+5531997606208`` (E.164); None if implausible.
+
+        A number already starting with ``+`` (or with the configured country
+        code) keeps its country code; a national number gets
+        ``phone_country_code``. Without a configured country code, national
+        numbers are returned as plain digits.
+        """
+        if not raw:
+            return None
+        explicit = raw.strip().startswith("+")
+        digits = re.sub(r"\D", "", raw).lstrip("0") if not explicit else re.sub(r"\D", "", raw)
+        if not 8 <= len(digits) <= 15:
+            return None
+        code = self.phone_country_code
+        if explicit or (code and digits.startswith(code) and len(digits) > 11):
+            return "+" + digits
+        return f"+{code}{digits}" if code else digits
+
+    def normalize_email(self, raw: str) -> Optional[str]:
+        """Trim and lower-case an email address; None if it is not one."""
+        value = (raw or "").strip().strip(".,;:<>()[]").lower()
+        return value if re.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}", value) else None
+

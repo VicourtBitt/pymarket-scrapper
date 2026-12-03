@@ -6,6 +6,7 @@ locale:
   decimal_separator: ","
   thousands_separator: "."
   currency_fallback: BRL
+  phone_country_code: "55"
 
 browser:
   # No fixed user agent: an old one that contradicts the real browser version is a
@@ -66,6 +67,11 @@ vendor_page:
   seller_info_row: "#page-section-detail-seller-info .a-box-inner > div.a-row.a-spacing-none"
   seller_info_key: "span.a-text-bold"
   seller_info_value: "span:not(.a-text-bold)"
+  contact_patterns:
+    # Brazilian numbers: optional +55, area code, 8-9 digits. The (?<!\d)/(?!\d)
+    # guards stop matches inside longer digit runs such as a bare CNPJ.
+    phones: '(?<![\d+])(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}(?!\d)'
+    emails: '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
 
 product_page:
   title: "#productTitle"

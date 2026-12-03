@@ -33,7 +33,7 @@ def test_vendor_data_extracts_exact_cnpj_key_and_preserves_seller_info() -> None
 
     assert vendor["cnpj"] == "62.246.912/0001-03"
     assert vendor["storefront_url"] is None
-    assert vendor["metadata"]["seller_info"] is seller_info
+    assert vendor["metadata"]["seller_info"] == seller_info
 
 
 def test_vendor_data_promotes_storefront_url_and_preserves_metadata_compatibility() -> None:
@@ -455,3 +455,15 @@ def test_unresolved_vendor_also_clears_a_search_card_vendor_id() -> None:
     ))
 
     assert [(kind, data["vendor_id"]) for kind, data in sink.events] == [("product", None)]
+
+
+def test_vendor_profile_carries_contacts_and_validates() -> None:
+    import pytest
+
+    vendor = normalize_vendor("v1", "https://example.test/v1", {
+        "name": "Acme", "phones": ["+5531997606208", "+5531997606208"], "emails": ["a@acme.com.br"],
+    })
+    assert vendor["extracted_phones"] == ["+5531997606208"]
+    assert vendor["extracted_emails"] == ["a@acme.com.br"]
+    with pytest.raises(ValueError):
+        normalize_vendor("", "https://example.test/x", {"name": "No ID"})

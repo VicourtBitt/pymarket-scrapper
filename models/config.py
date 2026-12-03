@@ -64,6 +64,9 @@ class VendorPageSelectors(BaseModel):
     name: Optional[str] = None
     rating: Optional[str] = None
     contact_info: Optional[str] = None
+    # Regular expressions scanned over the seller-information rows and the
+    # contact block, e.g. {"phones": "...", "emails": "..."}.
+    contact_patterns: dict[str, str] = Field(default_factory=dict)
     storefront_href: Optional[str] = None
     seller_info_row: Optional[str] = None
     seller_info_key: Optional[str] = None
@@ -119,6 +122,8 @@ class LocaleSettings(BaseModel):
     decimal_separator: str = "."
     thousands_separator: str = ","
     currency_fallback: str = ""
+    # Country calling code used to store national phone numbers in E.164 (e.g. "55").
+    phone_country_code: Optional[str] = None
 
 
 class BrowserSettings(BaseModel):

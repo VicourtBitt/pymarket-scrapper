@@ -6,6 +6,7 @@ from urllib.parse import urljoin
 from playwright.async_api import Page
 
 from crawlers.base import BaseVendorCrawler
+from pipeline.regex_engine import RegexExtractor
 from include import LocalizedSanitization
 from models import ProductItem
 from models.config import MarketplaceConfig
@@ -93,17 +94,23 @@ class AmazonVendorCrawler(BaseVendorCrawler):
                 if key and value:
                     seller_info[key] = value
 
+        phones, emails = await self._contacts(selectors, seller_info)
         result = {
             "vendor_url": vendor_url,
             "name": name,
             "storefront_url": storefront_url,
             "seller_info": seller_info,
+            "phones": phones,
+            "emails": emails,
         }
         self.logger.info(
-            "vendor extraction completes url=%s storefront_present=%s seller_fields=%d",
+            "vendor extraction completes url=%s storefront_present=%s seller_fields=%d "
+            "phones=%d emails=%d",
             vendor_url,
             bool(storefront_url),
             len(seller_info),
+            len(phones),
+            len(emails),
         )
         return result
 
@@ -172,3 +179,22 @@ class AmazonVendorCrawler(BaseVendorCrawler):
         href = await link.get_attribute("href")
         target = urljoin(current, href) if href else None
         return target if target and target != current and self._is_navigable_http_url(target) else None
+
+    async def _contacts(self, selectors: Any, seller_info: dict[str, str]) -> tuple[list[str], list[str]]:
+        """Phones and emails found by the configured patterns, normalized.
+
+        Scans the seller-information values and the optional ``contact_info``
+        block; the injected sanitizer formats phones (E.164) and emails.
+        """
+        patterns = getattr(selectors, "contact_patterns", None) or {}
+        if not patterns:
+            return [], []
+        texts = list(seller_info.values())
+        contact = await self._optional_text(getattr(selectors, "contact_info", None))
+        if contact:
+            texts.append(contact)
+        found = RegexExtractor(patterns).extract("\n".join(texts))
+        phones = [p for p in (self.sanitizer.normalize_phone(v) for v in found.get("phones", [])) if p]
+        emails = [e for e in (self.sanitizer.normalize_email(v) for v in found.get("emails", [])) if e]
+        return list(dict.fromkeys(phones)), list(dict.fromkeys(emails))
+

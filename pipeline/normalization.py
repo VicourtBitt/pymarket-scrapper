@@ -3,7 +3,7 @@
 import logging
 from typing import Any, Optional
 
-from models import ProductItem
+from models import ProductItem, VendorProfile
 
 logger = logging.getLogger("pymarket_scrapper.pipeline.normalization")
 
@@ -65,7 +65,8 @@ def merge_product_details(
 def normalize_vendor(
     vendor_id: str, vendor_url: str, details: dict[str, Any]
 ) -> dict[str, Any]:
-    """Normalize raw vendor fields for ``PostgreSQLSink.load_vendor``."""
+    """Normalize raw vendor fields into a validated ``VendorProfile`` dict
+    for ``PostgreSQLSink.load_vendor``."""
     seller_info = details.get("seller_info", {})
     extracted_name = details.get("name")
     name = str(extracted_name).strip() if extracted_name is not None else ""
@@ -87,23 +88,24 @@ def normalize_vendor(
                 break
 
     storefront_url = details.get("storefront_url")
-    normalized = {
-        "vendor_id": vendor_id,
-        "name": name,
-        "url": details.get("vendor_url") or vendor_url,
-        "cnpj": cnpj,
-        "storefront_url": storefront_url,
-        "metadata": {
-            "storefront_url": storefront_url,
-            "seller_info": seller_info,
-        },
-    }
+    normalized = VendorProfile(
+        vendor_id=vendor_id,
+        name=name,
+        url=details.get("vendor_url") or vendor_url,
+        cnpj=cnpj,
+        storefront_url=storefront_url,
+        extracted_phones=details.get("phones") or [],
+        extracted_emails=details.get("emails") or [],
+        metadata={"storefront_url": storefront_url, "seller_info": seller_info},
+    ).model_dump()
     logger.info(
         "normalized vendor vendor_id=%s name_present=%s cnpj_present=%s "
-        "storefront_present=%s",
+        "storefront_present=%s phones=%d emails=%d",
         vendor_id,
         bool(normalized["name"]),
         bool(normalized["cnpj"]),
         bool(storefront_url),
+        len(normalized["extracted_phones"]),
+        len(normalized["extracted_emails"]),
     )
     return normalized
