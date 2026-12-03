@@ -87,10 +87,19 @@ class ExternalSource:
         return {"key": str(row["__key__"]), "fields": data}
 
     def _clause(self, step: NarrowingStep, value: Any, connection: Any) -> Any:
+        """The step's condition on its own column OR any ``also_against`` column."""
+        clauses = [
+            clause for clause in (
+                self._column_clause(step, value, connection, self._column(field))
+                for field in [step.field, *step.also_against]
+            ) if clause is not None
+        ]
+        return or_(*clauses) if len(clauses) > 1 else (clauses[0] if clauses else None)
+
+    def _column_clause(self, step: NarrowingStep, value: Any, connection: Any, column: Any) -> Any:
         if value is None or (isinstance(value, (list, tuple)) and not value):
             return None
         values = value if isinstance(value, (list, tuple)) else [value]
-        column = self._column(step.field)
 
         if step.strategy == "exact":
             options = set()

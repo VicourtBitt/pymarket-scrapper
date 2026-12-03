@@ -135,7 +135,7 @@ def erp(database_url):
         ))
         connection.execute(text(
             "INSERT INTO erp.suppliers VALUES "
-            "('F-1', '12.345.678/0001-90', 'Loja Exemplo Comércio Ltda', 'Loja Exemplo', NULL), "
+            "('F-1', '11.222.333/0001-81', 'Loja Exemplo Comércio Ltda', 'Loja Exemplo', NULL), "
             "('F-2', '98765432000110', 'Agro Verde Comercio', NULL, NULL), "
             "('F-3', '11111111000111', 'Agro Verde Comércio de Sementes', NULL, NULL)"
         ))
@@ -162,7 +162,7 @@ def test_sync_works_through_a_select_only_login_and_changes_nothing(factory, erp
 
     with factory() as session:
         session.add_all([
-            VendorRecord(marketplace="amazon", vendor_id="S1", name="Loja Sementes", cnpj="12345678000190"),
+            VendorRecord(marketplace="amazon", vendor_id="S1", name="Loja Sementes", cnpj="11222333000181"),
             VendorRecord(marketplace="amazon", vendor_id="S2", name="Agro Verde Comercio"),
         ])
         session.commit()

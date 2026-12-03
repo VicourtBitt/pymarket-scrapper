@@ -186,3 +186,11 @@ class ProductObservation(Base):
         back_populates="observations", overlaps="vendor"
     )
     vendor: Mapped[Optional[VendorRecord]] = relationship(overlaps="product")
+
+
+# "Contains" searches (title ILIKE '%text%') in the data pages use these trigram
+# indexes on PostgreSQL (migration 0007); other engines get a plain index.
+Index("ix_products_title_trgm", ProductRecord.__table__.c.title,
+      postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"})
+Index("ix_vendors_name_trgm", VendorRecord.__table__.c.name,
+      postgresql_using="gin", postgresql_ops={"name": "gin_trgm_ops"})

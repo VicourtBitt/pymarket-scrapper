@@ -17,16 +17,20 @@ target:
 narrowing:
   - {strategy: exact, field: cnpj, normalize: digits, variants: [raw, normalized, formatted_cnpj]}
   - {strategy: prefix, field: name, normalize: casefold_unaccent, length: 6}
-  - {strategy: tokens, field: name, normalize: casefold_unaccent, min_token_length: 4}
+  - {strategy: tokens, field: name, normalize: casefold_unaccent, min_token_length: 4, also_against: [trade_name]}
   - {strategy: tokens, field: trade_name, normalize: casefold_unaccent, min_token_length: 4}
   # Optional, PostgreSQL with the pg_trgm extension only (skipped elsewhere):
   # - {strategy: pg_trgm, field: name, threshold: 0.3}
 
 signals:
-  cnpj:       {comparer: exact, normalize: digits, weight: 0.6, decisive: true}
-  name:       {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.25}
+  # "cnpj" ignores numbers with invalid check digits (typos) instead of
+  # treating them as a different company.
+  cnpj:       {comparer: exact, normalize: cnpj, weight: 0.6, decisive: true}
+  # A store name is often the ERP trade name: compare it with both.
+  name:       {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.25, also_against: [trade_name]}
   trade_name: {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.05}
-  phone:      {comparer: exact, normalize: digits, weight: 0.1}
+  # "phone" compares the last 10 digits (+55 31 3333-4444 == (31) 3333-4444).
+  phone:      {comparer: exact, normalize: phone, weight: 0.1}
 
 thresholds:
   auto_accept: 95        # link without review

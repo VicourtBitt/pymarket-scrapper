@@ -12,7 +12,6 @@ from identity import load_identity_config
 from identity.evaluation import (
     AUTO_CORRECT,
     AUTO_WRONG,
-    MISSED,
     REVIEW_NOT_IN_ERP,
     REVIEW_WITH_ANSWER,
     Report,
@@ -68,6 +67,13 @@ def test_the_cnpj_evidence_rule_is_what_prevents_homonym_links() -> None:
     assert [r.vendor_id for r in without_rule.results if r.outcome == AUTO_WRONG] == ["V31"]
 
 
-@pytest.mark.xfail(strict=True, reason="Known limitation: a mistyped CNPJ counts as a different company")
 def test_a_mistyped_cnpj_is_still_offered_for_review(report) -> None:
-    assert _outcome(report, "V30") != MISSED
+    # Invalid check digits make the CNPJ unknown (not "a different company"),
+    # and the store name matches the ERP trade name.
+    assert _outcome(report, "V30") == REVIEW_WITH_ANSWER
+
+
+def test_store_names_are_compared_with_erp_trade_names(report) -> None:
+    by_id = {result.vendor_id: result for result in report.results}
+    for vendor_id, supplier in (("V21", "F-119"), ("V24", "F-122")):
+        assert by_id[vendor_id].candidates[0] == (supplier, 100.0)

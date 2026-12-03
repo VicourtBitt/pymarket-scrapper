@@ -79,8 +79,10 @@ def score(config: IdentityConfig, local: dict[str, Any], external: dict[str, Any
     for name, signal in config.signals.items():
         best: Optional[float] = None
         best_pair: tuple[Any, Any] = (None, None)
+        external_values = [value for field in [name, *signal.also_against]
+                           for value in _as_list(external.get(field))]
         for local_value in _as_list(local.get(name)):
-            for external_value in _as_list(external.get(name)):
+            for external_value in external_values:
                 similarity = _compare(signal, local_value, external_value)
                 if similarity is not None and (best is None or similarity > best):
                     best, best_pair = similarity, (local_value, external_value)
@@ -89,7 +91,7 @@ def score(config: IdentityConfig, local: dict[str, Any], external: dict[str, Any
             "weight": signal.weight,
             "decisive": signal.decisive,
             "local": best_pair[0] if best is not None else _first(local.get(name)),
-            "external": best_pair[1] if best is not None else _first(external.get(name)),
+            "external": best_pair[1] if best is not None else _first(external_values),
             "similarity": None if best is None else round(best * 100, 2),
         }
         breakdown[name] = entry
