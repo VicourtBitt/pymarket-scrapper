@@ -10,13 +10,14 @@
     <td>{{ user.username }}</td>
     <td>{{ 'admin' if user.is_admin else 'analyst' }}</td>
     <td>{% if user.is_admin %}yes (admin){% else %}{{ 'yes' if user.can_run_jobs else 'no' }}{% endif %}</td>
-    <td>{{ 'active' if user.is_active else 'inactive' }}</td>
+    <td>{{ 'active' if user.is_active else 'inactive' }}{% if is_locked(user) %} <span class="badge state-no_match">locked until {{ user.locked_until | when }} UTC</span>{% endif %}</td>
     <td>{{ user.last_login_at | when }}</td>
     <td class="inline-forms">
       <form method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="user_id" value="{{ user.user_id }}">
         <button type="submit" name="operation" value="toggle_active">{{ 'Deactivate' if user.is_active else 'Activate' }}</button>
+        {% if is_locked(user) %}<button type="submit" name="operation" value="unlock">Unlock</button>{% endif %}
         {% if not user.is_admin %}<button type="submit" name="operation" value="toggle_run_jobs">{{ 'Remove run permission' if user.can_run_jobs else 'Allow starting runs' }}</button>{% endif %}
       </form>
       <form method="post">

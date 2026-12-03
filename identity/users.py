@@ -1,11 +1,14 @@
 """Review-application accounts (passwords hashed with Werkzeug's scrypt default)."""
 
+import os
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from jobs.schedule import as_utc
 from models.database import utc_now
 from models.identity import User
 
@@ -44,16 +47,56 @@ def set_password(session: Session, user: User, password: str) -> None:
 _DUMMY_HASH = generate_password_hash("not-a-real-password")
 
 
+def max_failures() -> int:
+    """Failed sign-ins before an account is locked (``LOGIN_MAX_FAILURES``, default 5)."""
+    return int(os.getenv("LOGIN_MAX_FAILURES", "5"))
+
+
+def lock_minutes() -> float:
+    """How long a locked account stays locked (``LOGIN_LOCK_MINUTES``, default 15)."""
+    return float(os.getenv("LOGIN_LOCK_MINUTES", "15"))
+
+
+def is_locked(user: User, now: Optional[datetime] = None) -> bool:
+    locked_until = as_utc(user.locked_until)
+    return bool(locked_until and locked_until > (now or datetime.now(timezone.utc)))
+
+
 def authenticate(session: Session, username: str, password: str) -> Optional[User]:
-    """Return the active user for these credentials, or ``None``; records the sign-in time."""
+    """Return the active user for these credentials, or ``None``.
+
+    Records the sign-in time. After ``max_failures()`` wrong passwords in a row
+    the account is locked for ``lock_minutes()``; while locked even the right
+    password is refused. The caller shows the same message in every case, so
+    the response never reveals whether a username exists or is locked.
+    """
     user = session.scalar(
         select(User).where(func.lower(User.username) == (username or "").strip().lower())
     )
     if user is None:
+        check_password_hash(_DUMMY_HASH, password or "")  # same timing as a real check
+        return None
+    if is_locked(user):
         check_password_hash(_DUMMY_HASH, password or "")
         return None
-    if not user.is_active or not check_password_hash(user.password_hash, password or ""):
+    if not check_password_hash(user.password_hash, password or ""):
+        user.failed_logins = (user.failed_logins or 0) + 1
+        if user.failed_logins >= max_failures():
+            user.locked_until = utc_now() + timedelta(minutes=lock_minutes())
+            user.failed_logins = 0
+        session.commit()
         return None
+    if not user.is_active:
+        return None
+    user.failed_logins = 0
+    user.locked_until = None
     user.last_login_at = utc_now()
     session.commit()
     return user
+
+
+def unlock(session: Session, user: User) -> None:
+    """Clear a lock (administrators)."""
+    user.failed_logins = 0
+    user.locked_until = None
+    session.commit()

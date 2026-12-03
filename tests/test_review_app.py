@@ -204,3 +204,55 @@ def test_app_refuses_to_start_without_a_secret_key(monkeypatch) -> None:
     monkeypatch.setattr("review_app.load_environment", lambda: None)
     with pytest.raises(RuntimeError, match="REVIEW_SECRET_KEY"):
         create_app({"DATABASE_URL": "sqlite://"})
+
+
+def test_repeated_failed_sign_ins_lock_the_account_without_revealing_it(setup, monkeypatch) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from models import User
+
+    monkeypatch.setenv("LOGIN_MAX_FAILURES", "3")
+    make, factory = setup
+    client = make().test_client()
+    messages = set()
+    for _ in range(3):
+        response = _login(client, password="wrong-password")
+        messages.add(response.get_data(as_text=True).count("After 3 failed attempts"))
+    # Locked now: even the right password is refused, with the same message.
+    locked = _login(client)
+    assert locked.status_code == 401 and "After 3 failed attempts an account is locked for 15 minutes" in locked.get_data(as_text=True)
+    unknown = _login(client, username="nobody")
+    assert unknown.status_code == 401 and messages == {1}
+
+    admin = make().test_client()
+    _login(admin, "admin", "admin-password")
+    with factory() as session:
+        ana = session.scalar(select(User).where(User.username == "ana"))
+    assert "locked until" in admin.get("/users").get_data(as_text=True)
+    admin.post("/users", data={"operation": "unlock", "user_id": ana.user_id})
+    assert _login(client).status_code == 302
+
+    # The lock also expires on its own.
+    with factory() as session:
+        ana = session.get(User, ana.user_id)
+        ana.locked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+        session.commit()
+    client.post("/logout")
+    assert _login(client).status_code == 302
+
+
+def test_a_successful_sign_in_resets_the_failure_count(setup, monkeypatch) -> None:
+    from models import User
+
+    monkeypatch.setenv("LOGIN_MAX_FAILURES", "3")
+    make, factory = setup
+    client = make().test_client()
+    _login(client, password="wrong-password")
+    _login(client, password="wrong-password")
+    assert _login(client).status_code == 302
+    client.post("/logout")
+    _login(client, password="wrong-password")
+    _login(client, password="wrong-password")
+    assert _login(client).status_code == 302  # never reached 3 in a row
+    with factory() as session:
+        assert session.scalar(select(User).where(User.username == "ana")).failed_logins == 0
