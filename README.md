@@ -10,11 +10,14 @@ is Amazon-focused and is not presented as production-ready.
 
 ## Capabilities
 
-- Async Playwright extraction for Amazon search results and product details
-  (`AmazonCrawler`) and for seller profiles and storefront catalogs
+- Async Playwright extraction for Amazon search results, product details and
+  "customers also viewed" recommendations (`AmazonCrawler`), and for seller
+  profiles with phones/emails and paginated storefront catalogs
   (`AmazonVendorCrawler`).
+- An anti-block layer: polite random delays, retries with exponential
+  backoff, robot-check detection, proxy rotation and `playwright-stealth`.
 - YAML configuration for marketplace URLs, selectors, sort values, number
-  locale, and browser context.
+  locale, browser context and network behaviour.
 - Pydantic models for extracted product and vendor data.
 - Streaming async pipeline stages for deduplication and DuckDB-backed SQL
   filtering.
@@ -204,7 +207,25 @@ and an empty or whitespace-only value disables filtering.
 
 ```bash
 python main.py --extraction all --search "garden seeds" --storefront-products
+python main.py --extraction all --search "garden seeds" --similar-products
 python main.py --recursive-vendors --database-url "$DATABASE_URL"
+```
+
+`--similar-products` (only with `--extraction all`) also saves each product's
+"customers also viewed" recommendations, skipping sponsored items; they appear
+on the product's page in the web app.
+
+### Avoiding blocks
+
+Every page load waits a random delay, is retried with growing waits on network
+errors, and is checked against the marketplace's robot-check patterns (the
+`network:` section of `configs/<marketplace>.yml`). A robot check that
+persists after the configured attempts stops the run with a clear message.
+To spread load over several addresses, set proxies in the environment (never
+in YAML); with two or more, a robot check switches to the next one:
+
+```bash
+export SCRAPER_PROXIES='http://user:pass@proxy1:3128,http://user:pass@proxy2:3128'
 ```
 
 Unit tests drive `ExtractionWorkflow` with fake crawlers and sinks, without
@@ -312,6 +333,8 @@ to a database. The detailed guides are [Setup](docs/setup.rst),
 ## Current status and limitations
 
 This repository is an evolving POC. The Amazon path is the only live
-workflow; Mercado Livre extraction and production hardening (retry/anti-bot
-middleware, proxy rotation) remain planned. Marketplace selectors can change independently of this
-codebase, so live extraction may require YAML updates.
+workflow; Mercado Livre extraction remains planned. Marketplace selectors and
+robot-check patterns can change independently of this codebase, so live
+extraction may require YAML updates; the robot-check, "also viewed" and
+contact selectors in particular still need confirming on live pages. See
+section 9 of `ARCHITECTURE_ROADMAP.md` for what remains.

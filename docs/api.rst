@@ -18,6 +18,12 @@ Crawlers
    :members:
    :show-inheritance:
 
+.. automodule:: crawlers.page
+   :members:
+
+.. automodule:: crawlers.session
+   :members:
+
 .. automodule:: crawlers.amazon
    :members:
    :show-inheritance:
@@ -57,6 +63,9 @@ Identity resolution
    :members:
 
 .. automodule:: identity.evaluation
+   :members:
+
+.. automodule:: identity.tuning
    :members:
 
 Jobs and schedules

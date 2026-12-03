@@ -27,6 +27,8 @@ class BlockedError(RuntimeError):
 
 @dataclass(frozen=True)
 class Proxy:
+    """One proxy from ``SCRAPER_PROXIES``; printing it never shows credentials."""
+
     server: str
     username: Optional[str] = None
     password: Optional[str] = None
@@ -42,6 +44,7 @@ class Proxy:
                    unquote(parts.password) if parts.password else None)
 
     def playwright(self) -> dict:
+        """Playwright ``proxy`` option for ``Browser.new_context``."""
         options = {"server": self.server}
         if self.username:
             options["username"] = self.username
@@ -68,6 +71,7 @@ class ManagedPage:
 
     @property
     def session(self) -> "BrowserSession":
+        """The session that owns this page (used to rotate on a block)."""
         return self._session
 
     def __getattr__(self, name: str) -> Any:
@@ -104,9 +108,11 @@ class BrowserSession:
 
     @property
     def can_rotate(self) -> bool:
+        """Rotation needs it enabled and at least two proxies."""
         return bool(self.network.rotate_proxy_on_block and len(self.proxies) > 1)
 
     async def start(self) -> "BrowserSession":
+        """Launch Chromium and open the first context."""
         launch: dict[str, Any] = {"headless": self.headless, "args": list(AUTOMATION_ARGS)}
         if self.proxies:
             # Chromium needs a launch-level proxy for per-context proxies to apply.
@@ -139,6 +145,7 @@ class BrowserSession:
         await stealth.apply_stealth_async(context)
 
     async def new_page(self) -> ManagedPage:
+        """A page in the current context that follows future rotations."""
         managed = ManagedPage(self, await self.context.new_page())
         self.pages.append(managed)
         return managed
@@ -157,5 +164,6 @@ class BrowserSession:
         logger.warning("rotated to proxy %s after a block", self.current_proxy)
 
     async def close(self) -> None:
+        """Close the browser and every context."""
         if self.browser is not None:
             await self.browser.close()

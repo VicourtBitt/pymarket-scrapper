@@ -123,9 +123,20 @@ only the SQLAlchemy driver changes.
 Normalizers
 ~~~~~~~~~~~
 
-``none``, ``digits`` (keeps digits only), ``casefold`` and
-``casefold_unaccent`` (also removes accents and punctuation). They run in
+``none``, ``digits`` (keeps digits only), ``casefold``,
+``casefold_unaccent`` (also removes accents and punctuation), ``cnpj`` (the 14
+digits only when the check digits are valid, so a mistyped CNPJ counts as
+unknown rather than as a different company) and ``phone`` (the last 10
+digits, so ``+55 31 3333-4444`` equals ``(31) 3333-4444``). They run in
 Python, so results do not depend on the database engine or its collation.
+
+Comparing with several external fields
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Signals and narrowing steps accept ``also_against``: a list of other mapped
+fields to compare or search as well, the best match counting. The example
+vendor configuration compares the scraped store name with both the ERP legal
+name and the trade name.
 
 Scoring
 ~~~~~~~
@@ -168,8 +179,11 @@ A product whose best candidate is already linked to another product of the
 same marketplace goes to review instead, because ``products`` allows each
 external ID only once per marketplace.
 
-The default thresholds are starting points. Tune them once reviewed decisions
-show how often automatic links would have been wrong.
+The default thresholds are starting points. Once analysts have decided at
+least 30 records, ``python scripts/identity_tuning_report.py --entity vendor``
+replays the policy over those decisions for other ``auto_accept`` and
+``min_auto_evidence`` values, showing how many would have been linked
+automatically, correctly or wrongly.
 
 Running a sync
 --------------
@@ -313,8 +327,9 @@ different company with exactly the same legal name).
 
 ``tests/test_identity_evaluation.py`` turns this into a quality gate: the
 build fails if any vendor is linked to the wrong supplier or if recall drops.
-A known limitation is tracked there as an expected failure: a mistyped CNPJ
-counts as a different company, so that vendor is not offered for review.
+With the shipped configuration: 0 wrong links, 12 of 25 vendors in the ERP
+linked automatically, and all 25 linked or offered for review (including the
+mistyped-CNPJ case).
 
 Read-only guarantee
 ~~~~~~~~~~~~~~~~~~~

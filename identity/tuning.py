@@ -19,6 +19,8 @@ from models.identity import LINKED, METHOD_HUMAN, NO_MATCH, IdentityResolution
 
 @dataclass
 class Replay:
+    """Outcome of replaying the policy with one threshold pair."""
+
     auto_accept: float
     min_auto_evidence: float
     decisions: int = 0
@@ -27,6 +29,7 @@ class Replay:
 
     @property
     def still_reviewed(self) -> int:
+        """Decisions that would still have gone to a person."""
         return self.decisions - self.would_link_correctly - self.would_link_wrongly
 
 

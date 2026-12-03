@@ -50,6 +50,8 @@ On **Runs**, open **Start an extraction**:
 * **What to collect**: *Products only* (fastest), *Products' vendors* (opens
   each product to save its seller), or *Everything* (products with details
   and vendors, plus each vendor's storefront products; slowest).
+* **Also collect similar products** (only with *Everything*): saves each
+  product's "customers also viewed" recommendations, ads excluded.
 
 **Update ERP matches** queues an identity sync for vendors or products (see
 :doc:`identity`).
