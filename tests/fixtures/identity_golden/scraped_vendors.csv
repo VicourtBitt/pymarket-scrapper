@@ -1,0 +1,32 @@
+vendor_id,name,cnpj,trade_name,phone,expected,case
+V01,Horizonte Sementes Oficial,11222333000181,,,F-101,CNPJ as digits locally and formatted in the ERP; store name differs
+V02,Sementes Horizonte,11.222.333/0002-62,,,F-102,"Branch office: same legal name as head office, CNPJ must pick the branch"
+V03,AGRO VERDE COMERCIO DE INSUMOS LTDA.,22333444000181,,,F-103,Upper case without accents or punctuation
+V04,Agro Verde Comércio de Insumos,,,,F-103,Name only (no CNPJ scraped)
+V05,Agro Verde Distribuidora,98.765.432/0001-98,,,,Same name as an ERP supplier but a different CNPJ (different company)
+V06,Jardim e Cia,44555666000181,,,F-105,"Ampersand vs ""e"" with CNPJ"
+V07,Jardim & Cia Paisagismo,,,,F-105,"Name only, missing the ""ME"" suffix"
+V08,Casa do Produtor,55666777000181,,,F-106,Store name equals the ERP trade name
+V09,Hortifruti Sao Joao,,,,F-107,Name only with words reordered and no accents
+V10,Bela Vista Flores e Plantas,77888999000181,,,F-108,Store name longer than the trade name
+V11,Mudas e Sementes Parana,,,,F-109,Name only with ampersand and missing accent
+V12,Tres Irmaos Agricola,10.203.040/0001-94,,,F-110,Abbreviated store name with CNPJ
+V13,Viveiro Primavera,,,,F-111,Name only; a similar supplier exists (Viveiro Primavera Mudas Nativas)
+V14,Viveiro Primavera,30405060000155,,,F-112,CNPJ points to the similar supplier although the name matches the other one
+V15,Terra Fertil Adubos,,,,F-113,Name only and truncated
+V16,Gota a Gota Irrigação,50607080000116,,,F-114,Words reordered with CNPJ
+V17,Ferramentas do Campo,,,,F-115,Exact name without CNPJ
+V18,Grao de Ouro,70809010000158,,,F-116,Missing tilde with CNPJ
+V19,Sementes Isla,,,,F-117,Name only; the ERP has no tax ID for this supplier
+V20,Natureza Viva Organicos,80901020000172,,,F-118,Short store name with CNPJ
+V21,Pomar Brasil,,,,F-119,Name only equal to the trade name
+V22,Campo Forte,21314151000194,,,F-121,CNPJ points to Campo Forte Máquinas although the name equals Rede Campo Forte's trade name
+V23,Campo Forte,,,,F-120,Name only; two suppliers share it
+V24,Estufa Moderna,,,,F-122,Name only equal to the trade name
+V25,Floricultura Jardim Secreto,13572468000100,,,,Not in the ERP
+V26,Pet Shop Amigo Fiel,,,,,Not in the ERP and unrelated
+V27,Sementes Brasil,24681357000140,,,,Same name as an ERP supplier but a CNPJ the ERP does not have
+V28,Agro,,,,,Very short name contained in several suppliers
+V29,Bela Vista,,,(31) 3333-5555,F-108,Short name plus a matching phone
+V30,Paraná Mudas,88999000000199,,,F-109,CNPJ with a typo in the last digit; trade name matches
+V31,Floricultura Bela Vista Ltda,,,,,"Homonym: a different florist with exactly the same legal name (another city), not in the ERP; no CNPJ scraped"
