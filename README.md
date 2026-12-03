@@ -1,5 +1,7 @@
 # PyMarket-Scrapper
 
+[![Tests](https://github.com/VicourtBitt/pymarket-scrapper/actions/workflows/tests.yml/badge.svg)](https://github.com/VicourtBitt/pymarket-scrapper/actions/workflows/tests.yml)
+
 PyMarket-Scrapper is a proof-of-concept, configuration-driven framework for
 marketplace web scraping and ETL. It separates extraction, transformation, and
 loading so marketplace-specific crawlers can stream typed product records into
@@ -265,10 +267,34 @@ Run the test suite from the repository root:
 python -m pytest
 ```
 
-The tests include crawler, configuration, pipeline, persistence, logging, and
-workflow coverage. Live marketplace scripts under `scripts/` may require
-network access and browser setup; they are separate from the standard test
-suite.
+The tests include crawler, configuration, pipeline, persistence, logging,
+workflow, identity-resolution, web-app and job coverage. Live marketplace
+scripts under `scripts/` may require network access and browser setup; they
+are separate from the standard test suite.
+
+**PostgreSQL integration tests** (migrations match the models, sink upserts,
+a sync through a select-only login, read-only external connections, concurrent
+reviews and job claims) run when `TEST_DATABASE_URL` points at a PostgreSQL
+server where the user may create databases and roles; otherwise they are
+skipped:
+
+```bash
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres python -m pytest
+```
+
+**Identity-resolution quality** is measured on a labelled test set
+(`tests/fixtures/identity_golden`: ERP suppliers and scraped vendors with the
+known right answer, including traps such as homonyms, branch offices and
+formatting differences). The report shows wrong links, automation and recall,
+and compares threshold settings:
+
+```bash
+python scripts/evaluate_identity.py
+```
+
+GitHub Actions (`.github/workflows/tests.yml`) runs all tests against a
+PostgreSQL 16 service on every push and pull request, publishes the quality
+report on the run's summary page, and fails on any wrong automatic link.
 
 ## Build the documentation
 

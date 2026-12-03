@@ -289,6 +289,44 @@ a Content-Security-Policy without inline scripts or styles, and no framing.
 There is no limit on repeated sign-in attempts yet; put the app behind a
 proxy or VPN that provides one.
 
+Measuring match quality
+-----------------------
+
+``tests/fixtures/identity_golden`` is a labelled test set: an ERP supplier
+table and scraped vendors whose correct supplier (or absence from the ERP) is
+known. It covers the cases that matter in practice: CNPJs stored with and
+without punctuation, a branch office sharing the head office's legal name, a
+CNPJ that contradicts the closest name, accents, abbreviations and reordered
+words, name-only vendors, vendors that are not in the ERP, and homonyms (a
+different company with exactly the same legal name).
+
+``python scripts/evaluate_identity.py`` runs the real sync with
+``configs/identity/vendor.yml`` over that set and reports:
+
+* **wrong automatic links** (the number that must stay at zero);
+* the share of vendors in the ERP **linked automatically**;
+* the share **found**: linked, or with the right supplier offered for review;
+* how many records go to review;
+* a comparison of ``auto_accept`` and ``min_auto_evidence`` settings, which
+  shows that without the evidence rule the homonym is linked to the wrong
+  supplier.
+
+``tests/test_identity_evaluation.py`` turns this into a quality gate: the
+build fails if any vendor is linked to the wrong supplier or if recall drops.
+A known limitation is tracked there as an expected failure: a mistyped CNPJ
+counts as a different company, so that vendor is not offered for review.
+
+Read-only guarantee
+~~~~~~~~~~~~~~~~~~~
+
+Two kinds of tests check that the external database is never changed:
+
+* On every engine, a full sync is recorded statement by statement and must
+  only contain reads, and the external table must be byte-for-byte unchanged.
+* On PostgreSQL, a sync runs through a login that only has ``SELECT`` on the
+  external table, and a connection opened with full-access credentials still
+  refuses writes, because the resolver opens it in read-only mode.
+
 Data model
 ----------
 

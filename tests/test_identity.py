@@ -411,3 +411,29 @@ def test_name_only_matches_are_never_linked_automatically() -> None:
 
     with_cnpj = [{"key": "A", "fields": {"cnpj": "98765432000110", "name": "Agro Verde Comercio"}}]
     assert decide(_config(), {**local, "cnpj": "98.765.432/0001-10"}, with_cnpj).state == LINKED
+
+
+# ------------------------------------------------------- read-only guarantee
+def test_the_resolver_only_ever_reads_from_the_external_database(local_db, erp) -> None:
+    """Every statement sent to the ERP during a full sync (reflection,
+    narrowing, the pg_trgm availability check) must be a read."""
+    statements: list[str] = []
+    event.listen(erp, "before_cursor_execute",
+                 lambda conn, cursor, statement, *args: statements.append(statement))
+    checksum_before = _erp_checksum(erp)
+    _add_vendor(local_db, "S1", "Loja Sementes", cnpj="12345678000190")
+    _add_vendor(local_db, "S2", "Agro Verde Comercio")
+    _add_vendor(local_db, "S3", "100% Natural")
+
+    _sync(local_db, erp)
+    _sync(local_db, erp, force=True)
+
+    assert statements, "the sync should have queried the external database"
+    writes = [s for s in statements if not s.lstrip().upper().startswith(("SELECT", "PRAGMA", "WITH"))]
+    assert writes == []
+    assert _erp_checksum(erp) == checksum_before
+
+
+def _erp_checksum(engine) -> list[tuple]:
+    with engine.connect() as connection:
+        return connection.exec_driver_sql("SELECT * FROM suppliers ORDER BY supplier_code").all()

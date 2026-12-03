@@ -56,6 +56,9 @@ Identity resolution
 .. automodule:: identity.users
    :members:
 
+.. automodule:: identity.evaluation
+   :members:
+
 Jobs and schedules
 ------------------
 

@@ -1,8 +1,17 @@
 """Offline tests for the Typer entry point."""
 
+import re
+
 from typer.testing import CliRunner
 
 import main
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _plain(text: str) -> str:
+    """Help text without color codes (Rich forces color on CI runners)."""
+    return _ANSI.sub("", text)
 from pipeline import ExtractionMode
 
 
@@ -17,7 +26,7 @@ def test_cli_exposes_expected_options_without_starting_services() -> None:
         "--marketplace",
         "--database-url",
     ):
-        assert option in result.stdout
+        assert option in _plain(result.stdout)
 
 
 def test_cli_passes_defaults_and_mode_to_async_workflow(monkeypatch) -> None:
@@ -197,4 +206,4 @@ def test_top_level_help_lists_identity_commands() -> None:
 
     assert result.exit_code == 0
     for command in ("extract", "sync-identities", "create-user"):
-        assert command in result.stdout
+        assert command in _plain(result.stdout)
