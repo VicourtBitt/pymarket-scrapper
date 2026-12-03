@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
-from identity.users import authenticate
+from identity.users import authenticate, lock_minutes, max_failures
 from review_app import LoginUser, db
 
 bp = Blueprint("auth", __name__)
@@ -42,7 +42,10 @@ def login():
     if request.method == "POST":
         user = authenticate(db(), request.form.get("username", ""), request.form.get("password", ""))
         if user is None:
-            flash("Invalid username or password.", "error")
+            # One message for every failure, so it never reveals whether an
+            # account exists or is locked.
+            flash(f"Invalid username or password. After {max_failures()} failed attempts an account "
+                  f"is locked for {lock_minutes():g} minutes.", "error")
             return render_template("login.html", username=request.form.get("username", "")), 401
         session.clear()  # new session id on sign-in
         login_user(LoginUser(user))

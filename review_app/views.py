@@ -8,7 +8,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import func, select
 
 from identity import review
-from identity.users import UserError, create_user, set_password
+from identity.users import UserError, create_user, is_locked, set_password, unlock
 from models.database import ProductRecord, VendorRecord
 from models.identity import (
     CANDIDATE_OPEN,
@@ -261,6 +261,9 @@ def users():
                     user.is_active = not user.is_active
                     session.commit()
                     flash(f"User {user.username} {'activated' if user.is_active else 'deactivated'}.", "success")
+                elif operation == "unlock":
+                    unlock(session, user)
+                    flash(f"{user.username} can sign in again.", "success")
                 elif operation == "toggle_run_jobs":
                     user.can_run_jobs = not user.can_run_jobs
                     session.commit()
@@ -274,4 +277,5 @@ def users():
             session.rollback()
             flash(str(exc), "error")
         return redirect(url_for("views.users"))
-    return render_template("users.html", users=session.scalars(select(User).order_by(User.username)).all())
+    return render_template("users.html", users=session.scalars(select(User).order_by(User.username)).all(),
+                           is_locked=is_locked)

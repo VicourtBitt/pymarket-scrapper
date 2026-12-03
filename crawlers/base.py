@@ -59,8 +59,12 @@ class BaseCrawler(_ConfiguredCrawler, ABC):
         """
 
     @abstractmethod
-    async def extract_product_info(self, product_url: str) -> dict[str, Any]:
-        """Return raw detail fields (including ``vendor_id``/``vendor_url``)."""
+    async def extract_product_info(self, product_url: str, related: bool = False) -> dict[str, Any]:
+        """Return raw detail fields (including ``vendor_id``/``vendor_url``).
+
+        With ``related``, also return the configured recommendation carousels
+        under ``"related"`` (sponsored items excluded).
+        """
 
 
 class BaseVendorCrawler(_ConfiguredCrawler, ABC):

@@ -4,8 +4,8 @@ import logging
 from collections.abc import Iterator
 from typing import Any, Callable, Dict, Optional
 
-from sqlalchemy import create_engine, func, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import JSON, cast, create_engine, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import sessionmaker
 from models import (
     ExtractionRun,
@@ -13,6 +13,7 @@ from models import (
     ExtractionSearch,
     ProductObservation,
     ProductRecord,
+    ProductRelation,
     VendorRecord,
 )
 from models.database import new_id, utc_now
@@ -142,6 +143,11 @@ class PostgreSQLSink:
         Raises:
             Exception: Propagates database failures after rolling back.
         """
+        # Recommendations ride along in metadata["related"]; they are stored
+        # as product_relations, not inside the product's metadata.
+        metadata = dict(product_data.get("metadata") or {})
+        related = metadata.pop("related", None) or []
+        product_data = {**product_data, "metadata": metadata}
         stmt = insert(ProductRecord).values(
             product_id=product_data['product_id'],
             marketplace=self.marketplace,
@@ -154,11 +160,21 @@ class PostgreSQLSink:
             metadata_blob=product_data.get('metadata', {})
         )
 
-        update_dict = {c.name: c for c in stmt.excluded if not c.primary_key}
+        # created_at is when the product was first seen; never overwrite it.
+        update_dict = {c.name: c for c in stmt.excluded if not c.primary_key and c.name != "created_at"}
         # A run that could not resolve the vendor (search-only mode, a failed
         # vendor page) must not erase a vendor link stored by an earlier run.
         update_dict["vendor_id"] = func.coalesce(
             stmt.excluded.vendor_id, ProductRecord.__table__.c.vendor_id
+        )
+        # Merge metadata (top-level keys) instead of replacing it: a search-only
+        # run carries no details and must not erase the description, features
+        # and reviews stored by an earlier detail run.
+        update_dict["metadata_blob"] = cast(
+            cast(ProductRecord.__table__.c.metadata_blob, JSONB).op("||")(
+                cast(stmt.excluded.metadata_blob, JSONB)
+            ),
+            JSON,
         )
         upsert_stmt = stmt.on_conflict_do_update(
             index_elements=['marketplace', 'product_id'],
@@ -170,6 +186,8 @@ class PostgreSQLSink:
                 session.execute(upsert_stmt)
                 if self.search_id is not None:
                     session.execute(self._observation_statement(product_data))
+                for item in related:
+                    self._store_relation(session, product_data["product_id"], item)
                 session.commit()
             except Exception:
                 session.rollback()
@@ -177,6 +195,43 @@ class PostgreSQLSink:
                 logger.exception("Unable to persist product %s", product_data.get("product_id"))
                 raise
         self.rows_loaded += 1
+
+    def _store_relation(self, session: Any, product_id: str, item: Dict[str, Any]) -> None:
+        """Upsert a recommended product (filling gaps only) and its relation."""
+        related_id = str(item.get("product_id") or "")
+        if not related_id or related_id == product_id:
+            return
+        products = ProductRecord.__table__.c
+        stub = insert(ProductRecord).values(
+            marketplace=self.marketplace, product_id=related_id,
+            title=item.get("title") or related_id, url=item.get("url"),
+            price=item.get("price") or None, currency=item.get("currency"),
+            vendor_id=None, metadata_blob={},
+        )
+        # A product already stored (perhaps with full details) keeps its data;
+        # the carousel only fills values that are missing.
+        session.execute(stub.on_conflict_do_update(
+            index_elements=["marketplace", "product_id"],
+            set_={
+                "url": func.coalesce(products.url, stub.excluded.url),
+                "price": func.coalesce(products.price, stub.excluded.price),
+                "currency": func.coalesce(products.currency, stub.excluded.currency),
+            },
+        ))
+        now = utc_now()
+        relation = insert(ProductRelation).values(
+            marketplace=self.marketplace, product_id=product_id, related_product_id=related_id,
+            relation=str(item.get("relation") or "related")[:40], position=item.get("position"),
+            times_seen=1, first_seen_at=now, last_seen_at=now,
+        )
+        session.execute(relation.on_conflict_do_update(
+            index_elements=["marketplace", "product_id", "related_product_id", "relation"],
+            set_={
+                "position": relation.excluded.position,
+                "last_seen_at": relation.excluded.last_seen_at,
+                "times_seen": ProductRelation.__table__.c.times_seen + 1,
+            },
+        ))
 
     def _observation_statement(self, product_data: Dict[str, Any]) -> Any:
         self._search_position += 1

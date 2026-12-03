@@ -158,7 +158,11 @@ def test_repository_amazon_config_declares_locale_browser_and_crawlers() -> None
     config = MarketplaceConfig.from_marketplace("amazon", Path(__file__).parents[1] / "configs")
 
     assert config.locale.decimal_separator == ","
-    assert config.browser.context_options()["user_agent"].startswith("Mozilla/5.0")
+    options = config.browser.context_options()
+    assert (options["locale"], options["timezone_id"]) == ("pt-BR", "America/Sao_Paulo")
+    assert "user_agent" not in options  # no stale fixed agent (bot fingerprint)
+    assert config.network.max_attempts >= 2 and config.network.block_detection.enabled
+    assert config.network.min_delay_seconds > 0
     assert LocalizedSanitization.from_locale(config.locale).parse_price("R$ 1.234,50") == 1234.5
     assert crawler_classes(config, "amazon") == (AmazonCrawler, AmazonVendorCrawler)
 

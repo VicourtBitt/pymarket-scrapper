@@ -564,3 +564,178 @@ def test_navigation_timeout_keeps_extracting_seller_info() -> None:
     assert vendor["name"] == "Acme Store"
     assert vendor["storefront_url"] == "https://example.test/stores/acme"
     assert vendor["seller_info"] == {"CNPJ:": "12.345.678/0001-90"}
+
+
+def test_search_pagination_navigates_by_url_so_it_can_be_retried() -> None:
+    """The next page is loaded through the anti-block navigation, not a click."""
+    config = detail_config()
+    config.base_url = "https://example.test/s"
+    config.search_page.product_card = ".card"
+    config.search_page.next_page_button = ".next"
+
+    class PagedPage:
+        def __init__(self) -> None:
+            self.url = ""
+            self.visits: list[str] = []
+
+        async def goto(self, url: str, **kwargs: Any) -> None:
+            self.visits.append(url)
+            self.url = url
+
+        async def wait_for_selector(self, selector: str) -> None:
+            return None
+
+        def locator(self, selector: str) -> Any:
+            page_number = 2 if "page=2" in self.url else 1
+            if selector == ".card":
+                return CollectionLocator([DetailLocator(attributes={"data-asin": f"ASIN{page_number}"}, children={
+                    ".title": [DetailLocator(f"Product {page_number}")],
+                    "a": [DetailLocator(attributes={"href": f"/dp/ASIN{page_number}"})],
+                })])
+            if selector == ".next" and page_number == 1:
+                return VisibleLocator(attributes={"href": "/s?k=seeds&page=2"})
+            return EmptyLocator()
+
+    class VisibleLocator(DetailLocator):
+        async def is_visible(self) -> bool:
+            return True
+
+    page = PagedPage()
+    crawler = AmazonCrawler(page, LocalizedSanitization(), config)
+
+    async def collect() -> list[Any]:
+        return [item async for item in crawler.extract_search_items("seeds", limit=2)]
+
+    products = asyncio.run(collect())
+    assert [p.product_id for p in products] == ["ASIN1", "ASIN2"]
+    assert page.visits == ["https://example.test/s?q=seeds", "https://example.test/s?k=seeds&page=2"]
+
+
+def test_vendor_catalog_follows_pages_until_the_limit_with_absolute_links() -> None:
+    config = detail_config()
+    config.search_page.next_page_button = ".next"
+
+    class StorePage:
+        def __init__(self) -> None:
+            self.url = ""
+            self.visits: list[str] = []
+
+        async def goto(self, url: str, **kwargs: Any) -> None:
+            self.visits.append(url)
+            self.url = url
+
+        def locator(self, selector: str) -> Any:
+            number = int(self.url.rsplit("page=", 1)[1]) if "page=" in self.url else 1
+            if selector == ".catalog-card":
+                return CollectionLocator([
+                    DetailLocator(attributes={"data-asin": f"P{number}-{i}"}, children={
+                        ".title": [DetailLocator(f"Item {number}-{i}")],
+                        "a": [DetailLocator(attributes={"href": f"/dp/P{number}-{i}"})],
+                    }) for i in (1, 2)
+                ])
+            if selector == ".next" and number < 9:
+                return DetailLocator(attributes={"href": f"/store?page={number + 1}"})
+            return EmptyLocator()
+
+    page = StorePage()
+    crawler = AmazonVendorCrawler(page, LocalizedSanitization(), config)
+
+    async def collect(limit: int) -> list[Any]:
+        return [item async for item in crawler.extract_vendor_catalog("https://example.test/store", limit=limit)]
+
+    products = asyncio.run(collect(5))
+    assert [p.product_id for p in products] == ["P1-1", "P1-2", "P2-1", "P2-2", "P3-1"]
+    assert str(products[0].url) == "https://example.test/dp/P1-1"
+    assert page.visits == ["https://example.test/store", "https://example.test/store?page=2",
+                           "https://example.test/store?page=3"]
+
+    config.vendor_catalog_page.max_pages = 2  # a safety cap on odd storefronts
+    page.visits.clear()
+    assert len(asyncio.run(collect(100))) == 4 and len(page.visits) == 2
+
+
+def test_vendor_contacts_are_extracted_and_normalized() -> None:
+    config = detail_config()
+    config.vendor_page.contact_info = ".contact"
+    config.vendor_page.contact_patterns = {
+        "phones": r"(?<![\d+])(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}(?!\d)",
+        "emails": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}",
+    }
+    rows = [
+        DetailLocator(children={"span.a-text-bold": [DetailLocator(key)],
+                                "span:not(.a-text-bold)": [DetailLocator(value)]})
+        for key, value in [("CNPJ:", "62246912000103"), ("Número de telefone:", "31997606208"),
+                           ("Endereço:", "Rua X, 100, CEP 30140-071")]
+    ]
+    page = DetailPage({
+        ".vendor-name": DetailLocator("Acme"),
+        "#page-section-detail-seller-info .a-box-inner > div.a-row.a-spacing-none": rows,
+        ".contact": DetailLocator("SAC (31) 99760-6208 ou Vendas@Acme.com.br"),
+    })
+    crawler = AmazonVendorCrawler(page, LocalizedSanitization(phone_country_code="55"), config)
+
+    vendor = asyncio.run(crawler.extract_vendor_info("https://example.test/vendor"))
+
+    # The same number written two ways is stored once; the CNPJ and CEP are not phones.
+    assert vendor["phones"] == ["+5531997606208"]
+    assert vendor["emails"] == ["vendas@acme.com.br"]
+
+
+def test_no_contact_patterns_means_no_contacts() -> None:
+    page = DetailPage({".vendor-name": DetailLocator("Acme")})
+    vendor = asyncio.run(AmazonVendorCrawler(page, LocalizedSanitization(), detail_config())
+                         .extract_vendor_info("https://example.test/vendor"))
+    assert (vendor["phones"], vendor["emails"]) == ([], [])
+
+
+def test_also_viewed_carousel_skips_ads_and_reads_inner_ids() -> None:
+    from models.config import RelatedCarouselSelectors
+
+    config = detail_config()
+    config.product_page.related = {"also_viewed": RelatedCarouselSelectors(
+        container=".also-viewed", card=".card", title=".t", url="a", price=".p", sponsored=".ad", max_items=2,
+    )}
+
+    def card(asin: str, title: str, price: str = "", ad: bool = False, inner: bool = False) -> DetailLocator:
+        children = {".t": [DetailLocator(title)], "a": [DetailLocator(attributes={"href": f"/dp/{asin}"})]}
+        if price:
+            children[".p"] = [DetailLocator(price)]
+        if ad:
+            children[".ad"] = [DetailLocator("Patrocinado")]
+        attributes = {} if inner else {"data-asin": asin}
+        if inner:
+            children["[data-asin]"] = [DetailLocator(attributes={"data-asin": asin})]
+        return DetailLocator(attributes=attributes, children=children)
+
+    carousel = DetailLocator(children={".card": [
+        card("AD1", "Sponsored thing", ad=True),
+        card("R1", "Related one", "R$ 19,90"),
+        card("R1", "Duplicate of related one"),
+        card("R2", "Related two", inner=True),
+        card("R3", "Beyond max_items"),
+    ]})
+    page = DetailPage({"#title": DetailLocator("Main"), ".also-viewed": carousel})
+    crawler = AmazonCrawler(page, LocalizedSanitization(decimal_separator=",", thousands_separator=".",
+                                                        currency_fallback="BRL"), config)
+
+    without = asyncio.run(crawler.extract_product_info("/dp/MAIN"))
+    with_related = asyncio.run(crawler.extract_product_info("/dp/MAIN", related=True))
+
+    assert without["related"] == []
+    assert with_related["related"] == [
+        {"relation": "also_viewed", "product_id": "R1", "position": 1, "title": "Related one",
+         "url": "https://example.test/dp/R1", "price": 19.9, "currency": "R$"},
+        {"relation": "also_viewed", "product_id": "R2", "position": 2, "title": "Related two",
+         "url": "https://example.test/dp/R2", "price": None, "currency": None},
+    ]
+
+
+def test_missing_carousel_does_not_lose_the_product() -> None:
+    from models.config import RelatedCarouselSelectors
+
+    config = detail_config()
+    config.product_page.related = {"also_viewed": RelatedCarouselSelectors(container=".nope", card=".card")}
+    page = DetailPage({"#title": DetailLocator("Main")})
+    details = asyncio.run(AmazonCrawler(page, LocalizedSanitization(), config)
+                          .extract_product_info("/dp/MAIN", related=True))
+    assert details["title"] == "Main" and details["related"] == []

@@ -14,6 +14,7 @@ from models.database import (
     ExtractionSearch,
     ProductObservation,
     ProductRecord,
+    ProductRelation,
     VendorRecord,
 )
 from models.identity import (
@@ -28,6 +29,7 @@ from review_app.charts import price_history
 bp = Blueprint("data", __name__, url_prefix="/data")
 
 LINK_FILTERS = ("linked", "unlinked")
+RELATION_LABELS = {"also_viewed": "Customers also viewed"}
 PRODUCT_SORTS = {
     "updated": (ProductRecord.updated_at.desc(),),
     "title": (ProductRecord.title.asc(),),
@@ -192,8 +194,27 @@ def product(marketplace: str, product_id: str):
         item.currency,
     )
     metadata = item.metadata_blob or {}
+    relations = ProductRelation.__table__.c
+    related = session.execute(
+        select(ProductRelation, ProductRecord)
+        .join(ProductRecord, and_(ProductRecord.marketplace == relations.marketplace,
+                                  ProductRecord.product_id == relations.related_product_id))
+        .where(relations.marketplace == marketplace, relations.product_id == product_id)
+        .order_by(relations.relation, relations.position)
+    ).all()
+    related_by = {}
+    for relation, product_row in related:
+        related_by.setdefault(relation.relation, []).append((relation, product_row))
+    appears_in = session.execute(
+        select(ProductRelation, ProductRecord)
+        .join(ProductRecord, and_(ProductRecord.marketplace == relations.marketplace,
+                                  ProductRecord.product_id == relations.product_id))
+        .where(relations.marketplace == marketplace, relations.related_product_id == product_id)
+        .order_by(relations.last_seen_at.desc()).limit(20)
+    ).all()
     return render_template(
         "data/product.html", item=item, vendor=vendor, history=history, chart=chart,
+        related_by=related_by, appears_in=appears_in, relation_labels=RELATION_LABELS,
         details=metadata.get("details") or {}, description=metadata.get("description"),
         features=metadata.get("features") or [], reviews=metadata.get("reviews") or [],
         resolution=_resolution(ENTITY_PRODUCT, marketplace, product_id),

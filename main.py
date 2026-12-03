@@ -11,6 +11,7 @@ import typer
 from playwright.async_api import async_playwright
 
 from crawlers import crawler_classes
+from crawlers.session import BrowserSession, proxies_from_env
 from include import LocalizedSanitization, configure_logging, load_environment
 from models import ExtractionRunRequest, ProductItem
 from models.config import MarketplaceConfig, ProductFilter
@@ -79,6 +80,7 @@ async def _run_cli(
     product_title_contains: Optional[str] = None,
     source: str = "cli",
     requested_by: Optional[str] = None,
+    collect_related: bool = False,
 ) -> None:
     """Build the workflow dependencies and execute one extraction job.
 
@@ -97,13 +99,17 @@ async def _run_cli(
     sql_filter = SQLFilter[ProductItem](model_class=ProductItem, filters=product_filter)
     try:
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(headless=headless)
+            # Proxies (SCRAPER_PROXIES), stealth and rotation on blocks.
+            browser = BrowserSession(
+                playwright, config.browser, config.network, headless=headless,
+                proxies=proxies_from_env(),
+            )
+            await browser.start()
             try:
-                context = await browser.new_context(**config.browser.context_options())
                 # Search pagination keeps its own page; detail and vendor
                 # requests navigate a second page while the search is paused.
-                search_page = await context.new_page()
-                detail_page = await context.new_page()
+                search_page = await browser.new_page()
+                detail_page = await browser.new_page()
                 sanitizer = LocalizedSanitization.from_locale(config.locale)
                 workflow = ExtractionWorkflow(
                     crawler=classes.crawler(search_page, sanitizer, config),
@@ -113,6 +119,7 @@ async def _run_cli(
                     sql_filter=sql_filter,
                     product_filter=product_filter,
                     logger=logger,
+                    collect_related=collect_related,
                 )
                 await workflow.run(
                     extraction,
@@ -147,6 +154,10 @@ def cli(
     database_url: Optional[str] = typer.Option(
         None, "--database-url", envvar="DATABASE_URL"
     ),
+    similar_products: bool = typer.Option(
+        False, "--similar-products",
+        help="Also save the 'customers also viewed' products of each product (with --extraction all).",
+    ),
     product_title_contains: Optional[str] = typer.Option(
         None,
         "--product-title-contains",
@@ -159,11 +170,13 @@ def cli(
     """Run an extraction job; all network and database work is deferred to execution."""
     if not database_url:
         raise typer.BadParameter("DATABASE_URL or --database-url is required")
+    if similar_products and extraction is not ExtractionMode.ALL:
+        raise typer.BadParameter("--similar-products needs --extraction all (it reads product pages)")
     try:
         asyncio.run(_run_cli(
             extraction, search, limit, marketplace, sort_strategy,
             recursive_vendors, storefront_products, headless, database_url,
-            product_title_contains,
+            product_title_contains, collect_related=similar_products,
         ))
     except Exception as exc:
         logging.getLogger("pymarket_scrapper.cli").exception("CLI extraction failed")

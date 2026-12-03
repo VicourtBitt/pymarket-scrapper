@@ -33,7 +33,7 @@ def test_vendor_data_extracts_exact_cnpj_key_and_preserves_seller_info() -> None
 
     assert vendor["cnpj"] == "62.246.912/0001-03"
     assert vendor["storefront_url"] is None
-    assert vendor["metadata"]["seller_info"] is seller_info
+    assert vendor["metadata"]["seller_info"] == seller_info
 
 
 def test_vendor_data_promotes_storefront_url_and_preserves_metadata_compatibility() -> None:
@@ -455,3 +455,35 @@ def test_unresolved_vendor_also_clears_a_search_card_vendor_id() -> None:
     ))
 
     assert [(kind, data["vendor_id"]) for kind, data in sink.events] == [("product", None)]
+
+
+def test_vendor_profile_carries_contacts_and_validates() -> None:
+    import pytest
+
+    vendor = normalize_vendor("v1", "https://example.test/v1", {
+        "name": "Acme", "phones": ["+5531997606208", "+5531997606208"], "emails": ["a@acme.com.br"],
+    })
+    assert vendor["extracted_phones"] == ["+5531997606208"]
+    assert vendor["extracted_emails"] == ["a@acme.com.br"]
+    with pytest.raises(ValueError):
+        normalize_vendor("", "https://example.test/x", {"name": "No ID"})
+
+
+def test_similar_products_are_requested_only_when_enabled() -> None:
+    calls: list[bool] = []
+
+    class RelatedCrawler(FakeCrawler):
+        async def extract_product_info(self, product_url: str, related: bool = False) -> dict[str, Any]:
+            calls.append(related)
+            details = await super().extract_product_info(product_url)
+            details["related"] = [{"relation": "also_viewed", "product_id": "R1", "position": 1}] if related else []
+            return details
+
+    for enabled in (False, True):
+        sink = FakeSink()
+        workflow = ExtractionWorkflow(crawler=RelatedCrawler([_product("p-1")]), vendor_crawler=FakeVendorCrawler(),
+                                      sink=sink, sql_filter=PassThroughFilter(), collect_related=enabled)
+        asyncio.run(workflow.enrich_and_persist(workflow.crawler.extract_search_items()))
+        product = next(data for kind, data in sink.events if kind == "product")
+        assert ("related" in product["metadata"]) is enabled
+    assert calls == [False, True]

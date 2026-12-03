@@ -22,7 +22,7 @@ class MercadoLibreCrawler(BaseCrawler):
         raise NotImplementedError(_NOT_IMPLEMENTED)
         yield  # pragma: no cover - makes this an async generator
 
-    async def extract_product_info(self, product_url: str) -> dict[str, Any]:
+    async def extract_product_info(self, product_url: str, related: bool = False) -> dict[str, Any]:
         raise NotImplementedError(_NOT_IMPLEMENTED)
 
 

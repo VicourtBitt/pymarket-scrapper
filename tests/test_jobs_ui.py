@@ -63,7 +63,8 @@ def test_starting_an_extraction_queues_a_validated_job(app_and_db) -> None:
         job = session.scalar(select(Job))
     assert job.status == JOB_QUEUED
     assert job.params == {"marketplace": "amazon", "search": "sementes de tomate", "mode": "all", "limit": 30,
-                          "sort_strategy": "best_sellers", "title_contains": None, "storefront_products": False}
+                          "sort_strategy": "best_sellers", "title_contains": None, "storefront_products": False,
+                          "similar_products": False}
 
 
 def test_invalid_requests_explain_the_problem(app_and_db) -> None:

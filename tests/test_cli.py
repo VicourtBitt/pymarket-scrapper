@@ -32,8 +32,9 @@ def test_cli_exposes_expected_options_without_starting_services() -> None:
 def test_cli_passes_defaults_and_mode_to_async_workflow(monkeypatch) -> None:
     received: dict[str, object] = {}
 
-    async def fake_run(*args: object) -> None:
+    async def fake_run(*args: object, **kwargs: object) -> None:
         received["args"] = args
+        received["kwargs"] = kwargs
 
     monkeypatch.setattr(main, "_run_cli", fake_run)
     result = CliRunner().invoke(
@@ -54,6 +55,7 @@ def test_cli_passes_defaults_and_mode_to_async_workflow(monkeypatch) -> None:
     assert args[1:4] == ("x", 3, "amazon")
     assert args[4:8] == ("relevance", True, True, True)
     assert args[9] == "  seeds  "
+    assert received["kwargs"] == {"collect_related": False}
 
 
 def test_cli_product_filter_is_unrestricted_when_environment_is_unset_or_empty(
@@ -121,6 +123,7 @@ def test_run_cli_wires_crawlers_and_workflow_options(monkeypatch) -> None:
 
         async def launch(self, **kwargs: Any) -> _Browser:
             received["headless"] = kwargs["headless"]
+            received["launch_args"] = kwargs["args"]
             return _Browser()
 
     class _Workflow:
@@ -135,10 +138,11 @@ def test_run_cli_wires_crawlers_and_workflow_options(monkeypatch) -> None:
     from types import SimpleNamespace
 
     from crawlers import CrawlerClasses
-    from models.config import BrowserSettings, LocaleSettings
+    from models.config import BrowserSettings, LocaleSettings, NetworkSettings
 
     config = SimpleNamespace(
         marketplace="amazon", locale=LocaleSettings(), browser=BrowserSettings(user_agent="UA"),
+        network=NetworkSettings(stealth=False),
     )
     monkeypatch.setattr(main.MarketplaceConfig, "from_marketplace", staticmethod(lambda *a, **k: config))
     monkeypatch.setattr(main, "PostgreSQLSink", _Closeable)
@@ -157,15 +161,18 @@ def test_run_cli_wires_crawlers_and_workflow_options(monkeypatch) -> None:
     ))
 
     assert received["headless"] is True
+    assert "--disable-blink-features=AutomationControlled" in received["launch_args"]
     assert received["context"] == {"viewport": {"width": 1280, "height": 720}, "user_agent": "UA"}
     assert received["components"] == [
-        "crawler", "detail_crawler", "logger", "product_filter", "sink", "sql_filter",
-        "vendor_crawler",
+        "collect_related", "crawler", "detail_crawler", "logger", "product_filter", "sink",
+        "sql_filter", "vendor_crawler",
     ]
     search_page, detail_page = received["pages"]
-    assert received["crawlers"]["crawler"] == ("crawler", search_page)
-    assert received["crawlers"]["detail_crawler"] == ("crawler", detail_page)
-    assert received["crawlers"]["vendor_crawler"] == ("vendor_crawler", detail_page)
+    # Crawlers get managed pages (they survive proxy rotation) wrapping these.
+    unwrap = lambda pair: (pair[0], pair[1]._page)  # noqa: E731
+    assert unwrap(received["crawlers"]["crawler"]) == ("crawler", search_page)
+    assert unwrap(received["crawlers"]["detail_crawler"]) == ("crawler", detail_page)
+    assert unwrap(received["crawlers"]["vendor_crawler"]) == ("vendor_crawler", detail_page)
     assert received["run"] == (
         ExtractionMode.VENDOR,
         "seeds",
@@ -207,3 +214,17 @@ def test_top_level_help_lists_identity_commands() -> None:
     assert result.exit_code == 0
     for command in ("extract", "sync-identities", "create-user"):
         assert command in _plain(result.stdout)
+
+
+def test_similar_products_needs_the_full_extraction(monkeypatch) -> None:
+    received: dict[str, object] = {}
+
+    async def fake_run(*args: object, **kwargs: object) -> None:
+        received.update(kwargs)
+
+    monkeypatch.setattr(main, "_run_cli", fake_run)
+    base = ["extract", "--database-url", "sqlite:///test.db", "--similar-products"]
+    refused = CliRunner().invoke(main.app, base + ["--extraction", "product"])
+    assert refused.exit_code != 0 and "--extraction all" in _plain(refused.output)
+    accepted = CliRunner().invoke(main.app, base + ["--extraction", "all"])
+    assert accepted.exit_code == 0 and received == {"collect_related": True}

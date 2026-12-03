@@ -13,12 +13,13 @@ To maintain a scalable, enterprise-grade framework, all code must adhere to the 
 ---
 
 ## 2. Current State (What is already built)
-- **Models (`models/`):** Strict Pydantic contracts for `ProductItem`, `VendorProfile`, and `MarketplaceConfig` (with `extra='allow'` for dynamic YAML loading).
-- **Extraction (`crawlers/`):** `BaseCrawler` (search + product detail) and `BaseVendorCrawler` (seller profile + storefront catalog) contracts, with `AmazonCrawler` / `AmazonVendorCrawler` implementations and a marketplace registry (`crawlers/registry.py`).
-- **Transformation (`pipeline/`):** 
-  - `Deduplicator`: In-memory set/dict to prevent redundant processing.
-  - `SQLFilter`: DuckDB integration for in-memory batch filtering via SQL `WHERE` clauses.
-- **Loading (`pipeline/db_sink.py`):** `PostgreSQLSink` using SQLAlchemy. Implements idempotent `UPSERT` logic and supports an `IdentityResolver` callback for ERP mapping.
+- **Models (`models/`):** Pydantic contracts (`ProductItem`, `VendorProfile`, `MarketplaceConfig` with locale, browser and network sections) and SQLAlchemy tables managed by Alembic (migrations 0001-0009).
+- **Extraction (`crawlers/`):** `BaseCrawler` (search + product detail + "also viewed" carousels) and `BaseVendorCrawler` (seller profile with contacts + paginated storefront) contracts, Amazon implementations, a marketplace registry, and the anti-block layer (`crawlers/page.py`, `crawlers/session.py`).
+- **Transformation (`pipeline/`):** `Pipeline` with `Deduplicator`, title filter, detail enrichment and the DuckDB `SQLFilter`; `ExtractionWorkflow` drives every mode; `normalization` builds products and validated vendor profiles.
+- **Loading (`pipeline/db_sink.py`):** `PostgreSQLSink` with marketplace-scoped upserts that keep vendor links, first-seen dates and earlier details, extraction runs/searches/observations, and product relations.
+- **Identity resolution (`identity/`):** read-only, engine-agnostic matching against an external database, with the Flask review app (§6).
+- **Web app (`review_app/`):** review queue, data browsing (products, vendors, runs, price history, also-viewed), jobs and schedules, users with run permission and sign-in lockout (§7).
+- **Quality (§8):** labelled identity test set with a quality gate, PostgreSQL integration tests, CI on every push.
 
 ---
 
@@ -42,9 +43,10 @@ every product loaded by the search pipeline as a `ProductObservation`.
 
     > **Implemented:** `AmazonVendorCrawler` extracts vendor info and storefront
     > catalogs; `pipeline.workflow.VendorResolver` holds the per-run vendor cache
-    > shared by every mode. Still open: populating `extracted_emails` /
-    > `extracted_phones` (e.g. via `RegexExtractor`) and the `VendorProfile`
-    > model, which is not yet used.
+    > shared by every mode. Vendor contacts are extracted with YAML
+    > `contact_patterns` through `RegexExtractor` and normalized by the shared
+    > `LocalizedSanitization` (E.164 phones); `VendorProfile` is the validated
+    > vendor contract built by `normalize_vendor`.
 
 ### 3.2. Formalize the Pipeline Interface
 **Goal:** Replace the manual chaining in `main.py` with a declarative pipeline engine.
@@ -94,6 +96,16 @@ every product loaded by the search pipeline as a `ProductObservation`.
     *   Implement a proxy rotation middleware injected into the Playwright context setup.
     *   Implement automatic retries with exponential backoff for failed network requests or captchas.
     *   Integrate `playwright-stealth`.
+
+    > **Implemented:** every page load goes through `PageHelpers._navigate`
+    > (random polite delay, retries with exponential backoff and jitter,
+    > YAML-configured robot-check detection, `BlockedError` when retries run
+    > out). `BrowserSession` launches Chromium with the anti-automation flag,
+    > applies `playwright-stealth`, rotates user agents and proxies
+    > (`SCRAPER_PROXIES`) and switches proxy on a robot check; crawlers get
+    > `ManagedPage` handles that survive the switch. Pagination navigates by
+    > URL so blocked pages can be retried. Still open: confirm the Amazon
+    > robot-check patterns and selectors on live pages, and a real proxy pool.
 
 ---
 
@@ -260,7 +272,51 @@ New dependencies: `rapidfuzz`, `flask`, `flask-login`, `flask-wtf`
 - Exact target tables and columns in the ERP for vendors and products.
 - Expected volumes and number of analysts (affects batch sizes and paging).
 
+## 7. Web App: Data, Jobs and Schedules (implemented)
+
+- **Data pages:** searchable product and vendor tables (trigram indexes on
+  PostgreSQL), CSV export with formula neutralization, a page per product
+  (details, vendor, ERP status, price-history chart, "customers also viewed")
+  and per vendor (seller info, contacts, products), and recent runs.
+- **Jobs:** extractions and ERP matching started from the Runs page are queued
+  (`jobs` table) and run by `python main.py worker`, never inside a web
+  request. Limits per user and queue, one job per marketplace at a time,
+  plain-language results.
+- **Schedules:** daily or weekly saved jobs in a time zone; missed slots are
+  not caught up.
+- **Accounts:** run permission granted by admins; accounts lock after
+  repeated failed sign-ins (`LOGIN_MAX_FAILURES`, `LOGIN_LOCK_MINUTES`).
+
+## 8. Quality and Testing (implemented)
+
+- **Identity quality gate:** `tests/fixtures/identity_golden` (26 ERP
+  suppliers, 31 scraped vendors with known answers, including homonyms and a
+  mistyped CNPJ). Current result: 0 wrong links, 48% linked automatically,
+  100% linked or offered for review. `scripts/evaluate_identity.py` prints the
+  report and a threshold comparison; `scripts/identity_tuning_report.py`
+  replays the policy over analysts' real decisions.
+- **Read-only guarantee:** every statement a sync sends to the external
+  database must be a read; on PostgreSQL a SELECT-only login works and a
+  full-access login still cannot write.
+- **CI:** `.github/workflows/tests.yml` runs everything against PostgreSQL 16
+  and fails on any wrong automatic link.
+
+## 9. What Remains
+
+- **Confirm against live Amazon pages** (with `scripts/test_live_amazon_*.py`):
+  robot-check patterns, "also viewed" carousel and contact selectors.
+- **Proxy pool:** choose a provider; the rotation is in place.
+- **Currencies:** prices with a symbol store it (`R$`) while others store the
+  configured code (`BRL`); normalize to ISO codes.
+- **Open identity questions (§6.7):** variants sharing one ERP product; real
+  ERP tables and columns; a larger labelled set from real data.
+- **Scale:** keyset paging for very large tables.
+- **More engines in CI:** run the identity tests on MySQL and SQL Server.
+- **Mercado Libre crawler** (placeholder today) and a read-only "viewer" role.
+- **Python versions:** CI uses 3.13 only; the README's 3.10+ is untested.
+
 ## Tech Lead Directives (For AI Agents)
 *   **When working on identity resolution:** Reject table or column names hardcoded in Python (they belong in `configs/identity/*.yml`), any write to the external database, and any sync logic that overwrites a decision made by a person.
 *   **When evaluating requests:** Check this roadmap first. If a Developer agent attempts to hardcode a selector to extract a vendor page, reject it and demand they add the selector to the YAML configuration.
 *   **When designing the Vendor Crawler:** Ensure it receives the same `LocalizedSanitization` instance to handle varied phone number and email formatting globally.
+*   **When adding page loads:** Use `PageHelpers._navigate` (never `page.goto` directly) so throttling, retries and block detection apply; navigate by URL rather than by clicking where possible.

@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from models.config_reader import ConfigFileError, ConfigParseError, ConfigValidationError
 
 Entity = Literal["vendor", "product"]
-NormalizerName = Literal["none", "digits", "casefold", "casefold_unaccent"]
+NormalizerName = Literal["none", "digits", "casefold", "casefold_unaccent", "cnpj", "phone"]
 
 
 class TargetTable(BaseModel):
@@ -41,6 +41,9 @@ class NarrowingStep(BaseModel):
     min_token_length: int = Field(default=4, ge=1)  # tokens
     max_tokens: int = Field(default=3, ge=1)        # tokens
     threshold: float = Field(default=0.3, gt=0, le=1)  # pg_trgm similarity
+    # Also search these mapped fields' columns with the same value (e.g. a store
+    # name against the ERP trade name).
+    also_against: list[str] = Field(default_factory=list)
 
 
 class Signal(BaseModel):
@@ -53,6 +56,8 @@ class Signal(BaseModel):
     weight: float = Field(gt=0)
     decisive: bool = False
     tolerance: float = Field(default=0.1, gt=0)  # numeric_proximity: relative tolerance
+    # Also compare the local value with these external fields; the best match counts.
+    also_against: list[str] = Field(default_factory=list)
 
 
 class Thresholds(BaseModel):
@@ -89,7 +94,9 @@ class IdentityConfig(BaseModel):
     @model_validator(mode="after")
     def _fields_are_mapped(self) -> "IdentityConfig":
         mapped = set(self.target.fields)
-        for name in [step.field for step in self.narrowing] + list(self.signals):
+        extra = [field for step in self.narrowing for field in step.also_against]
+        extra += [field for signal in self.signals.values() for field in signal.also_against]
+        for name in [step.field for step in self.narrowing] + list(self.signals) + extra:
             if name not in mapped:
                 raise ValueError(f"field {name!r} is used but not mapped in target.fields")
         return self

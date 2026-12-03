@@ -103,14 +103,19 @@ def test_sink_upserts_records_runs_and_keeps_vendor_links(factory, database_url)
         sink.start_search("seeds", None, 10)
         sink.load_product({"product_id": "P1", "title": "Seeds", "price": 10, "currency": "BRL", "vendor_id": "S1"})
         sink.finish_search("succeeded", 1)
-        # A later search-only run must not erase the stored vendor link.
-        sink.load_product({"product_id": "P1", "title": "Seeds v2", "price": 9.5, "currency": "BRL", "vendor_id": None})
+        sink.load_product({"product_id": "P1", "title": "Seeds", "price": 10, "currency": "BRL", "vendor_id": "S1",
+                           "metadata": {"details": {"Marca": "Isla"}, "description": "Good seeds"}})
+        # A later search-only run must not erase the stored vendor link or details.
+        sink.load_product({"product_id": "P1", "title": "Seeds v2", "price": 9.5, "currency": "BRL", "vendor_id": None,
+                           "metadata": {"badge": "best seller"}})
         sink.finish_run("succeeded", 1)
     finally:
         sink.close()
     with factory() as session:
         product = session.get(ProductRecord, ("amazon", "P1"))
         assert (product.title, product.price, product.vendor_id) == ("Seeds v2", Decimal("9.5000"), "S1")
+        assert product.metadata_blob == {"details": {"Marca": "Isla"}, "description": "Good seeds", "badge": "best seller"}
+        assert product.created_at < product.updated_at  # first-seen date survives updates
         assert session.scalar(select(ProductObservation.position)) == 1
 
 
@@ -130,7 +135,7 @@ def erp(database_url):
         ))
         connection.execute(text(
             "INSERT INTO erp.suppliers VALUES "
-            "('F-1', '12.345.678/0001-90', 'Loja Exemplo Comércio Ltda', 'Loja Exemplo', NULL), "
+            "('F-1', '11.222.333/0001-81', 'Loja Exemplo Comércio Ltda', 'Loja Exemplo', NULL), "
             "('F-2', '98765432000110', 'Agro Verde Comercio', NULL, NULL), "
             "('F-3', '11111111000111', 'Agro Verde Comércio de Sementes', NULL, NULL)"
         ))
@@ -157,7 +162,7 @@ def test_sync_works_through_a_select_only_login_and_changes_nothing(factory, erp
 
     with factory() as session:
         session.add_all([
-            VendorRecord(marketplace="amazon", vendor_id="S1", name="Loja Sementes", cnpj="12345678000190"),
+            VendorRecord(marketplace="amazon", vendor_id="S1", name="Loja Sementes", cnpj="11222333000181"),
             VendorRecord(marketplace="amazon", vendor_id="S2", name="Agro Verde Comercio"),
         ])
         session.commit()
@@ -246,3 +251,35 @@ def test_parallel_workers_never_claim_the_same_job(factory) -> None:
     for thread in threads:
         thread.join()
     assert len(claimed) == 1
+
+
+def test_also_viewed_relations_count_sightings_and_never_overwrite_products(factory, database_url) -> None:
+    from models import ProductRecord, ProductRelation
+    from pipeline import PostgreSQLSink
+
+    sink = PostgreSQLSink(database_url, marketplace="amazon")
+    related = [
+        {"relation": "also_viewed", "product_id": "R1", "position": 1, "title": "Short carousel title",
+         "url": "https://example.test/dp/R1", "price": 5.0, "currency": "R$"},
+        {"relation": "also_viewed", "product_id": "R2", "position": 2, "title": "Two", "url": None,
+         "price": None, "currency": None},
+        {"relation": "also_viewed", "product_id": "P1", "position": 3, "title": "Itself"},  # ignored
+    ]
+    try:
+        # R1 is already stored with full details from its own page.
+        sink.load_product({"product_id": "R1", "title": "Full R1 title from its page", "price": 7.5,
+                           "currency": "BRL", "vendor_id": None, "metadata": {"description": "rich"}})
+        for _ in range(2):
+            sink.load_product({"product_id": "P1", "title": "Main", "price": 10, "currency": "BRL",
+                               "vendor_id": None, "metadata": {"description": "main", "related": related}})
+    finally:
+        sink.close()
+    with factory() as session:
+        rows = {r.related_product_id: r for r in session.scalars(select(ProductRelation))}
+        r1, r2 = session.get(ProductRecord, ("amazon", "R1")), session.get(ProductRecord, ("amazon", "R2"))
+        main = session.get(ProductRecord, ("amazon", "P1"))
+    assert set(rows) == {"R1", "R2"} and rows["R1"].times_seen == 2 and rows["R2"].position == 2
+    assert (r1.title, r1.price, r1.metadata_blob) == ("Full R1 title from its page", Decimal("7.5000"),
+                                                      {"description": "rich"})
+    assert (r2.title, r2.price) == ("Two", None)
+    assert "related" not in main.metadata_blob  # stored as relations, not in metadata

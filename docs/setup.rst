@@ -34,6 +34,8 @@ these environment variables:
 * ``DATABASE_URL``: SQLAlchemy connection URL required by the workflow.
 * ``PRODUCT_TITLE_CONTAINS``: optional title filter value.
 * ``LOG_DIRECTORY`` and ``LOG_LEVEL``: where and how much the CLI logs.
+* ``SCRAPER_PROXIES``: optional comma-separated proxies; see :doc:`scraping`.
+* ``LOGIN_MAX_FAILURES`` and ``LOGIN_LOCK_MINUTES``: web-app sign-in lockout.
 
 Identity resolution and the review app also use:
 

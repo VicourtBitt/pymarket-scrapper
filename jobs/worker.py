@@ -52,6 +52,7 @@ def run_extraction(job: Job, params: ExtractionJobParams, database_url: str) -> 
         params.sort_strategy, False, params.storefront_products, True, database_url,
         params.title_contains or "",  # "" disables the env-var default filter
         source=source, requested_by=job.requester.username if job.requester else None,
+        collect_related=params.similar_products,
     ))
     from identity.sync import session_factory_for
 
@@ -96,6 +97,10 @@ DEFAULT_RUNNERS: dict[str, Runner] = {
 def explain(exc: BaseException) -> str:
     """A sentence a non-technical user can act on."""
     name, module, text = type(exc).__name__, type(exc).__module__, str(exc)
+    if name == "BlockedError":
+        return ("The marketplace is blocking automated access right now (it showed a robot check "
+                "and kept showing it after retries). Try again later; an administrator can "
+                "configure proxies to reduce this.")
     if module.startswith("playwright") and name == "TimeoutError":
         return ("The marketplace took too long to respond. Try again later; if it keeps "
                 "happening, the site may be blocking automated access.")

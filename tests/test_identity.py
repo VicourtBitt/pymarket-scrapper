@@ -437,3 +437,71 @@ def test_the_resolver_only_ever_reads_from_the_external_database(local_db, erp) 
 def _erp_checksum(engine) -> list[tuple]:
     with engine.connect() as connection:
         return connection.exec_driver_sql("SELECT * FROM suppliers ORDER BY supplier_code").all()
+
+
+def test_cnpj_and_phone_normalizers() -> None:
+    from identity.normalize import cnpj, phone
+
+    assert cnpj("11.222.333/0001-81") == "11222333000181"
+    assert cnpj("11222333000182") is None      # wrong check digit (typo)
+    assert cnpj("11111111111111") is None      # repeated digits are never valid
+    assert cnpj("123") is None
+    assert phone("+55 31 3333-4444") == phone("(31) 3333-4444") == "3133334444"
+    assert phone("1234") is None
+
+
+def test_signals_can_compare_against_several_external_fields() -> None:
+    signals = {"name": {"comparer": "fuzzy_name", "normalize": "casefold_unaccent", "weight": 1,
+                        "also_against": ["phone"]}}
+    config = _config(signals=signals)
+    value, breakdown = score(config, {"name": "Pomar Brasil"},
+                             {"name": "Pomar Brasil Frutiferas Ltda", "phone": "Pomar Brasil"})
+    assert value == 100 and breakdown["name"]["external"] == "Pomar Brasil"
+    with pytest.raises(ValueError, match="not mapped"):
+        _config(signals={"name": {**signals["name"], "also_against": ["unknown"]}})
+
+
+
+def test_tuning_replays_human_decisions(local_db) -> None:
+    from decimal import Decimal
+
+    from identity.tuning import recommend, replay
+    from models.identity import IdentityCandidate
+
+    name_only = {"cnpj": {"similarity": None}, "name": {"similarity": 100}, "phone": {"similarity": None}}
+    with_cnpj = {"cnpj": {"similarity": 100}, "name": {"similarity": 90}, "phone": {"similarity": None}}
+
+    def decided(local_id, state, answer, candidates):
+        resolution = IdentityResolution(entity="vendor", marketplace="amazon", local_id=local_id, state=state,
+                                        method=METHOD_HUMAN, external_key=answer, local_fingerprint="x")
+        resolution.candidates = [IdentityCandidate(external_key=key, score=Decimal(score), signals=signals)
+                                 for key, score, signals in candidates]
+        return resolution
+
+    with local_db() as session:
+        session.add_all([
+            # Analyst confirmed the 100% CNPJ match: safe to automate.
+            decided("A", LINKED, "F-1", [("F-1", 100, with_cnpj)]),
+            # Analyst confirmed a 92% name-only match.
+            decided("B", LINKED, "F-2", [("F-2", 92, name_only)]),
+            # A 100% name-only match that was a different company (homonym).
+            decided("C", NO_MATCH, None, [("F-3", 100, name_only)]),
+            # Analyst picked the runner-up: the top candidate was wrong.
+            decided("D", LINKED, "F-5", [("F-4", 96, with_cnpj), ("F-5", 60, name_only)]),
+            # Not decided by a person: ignored.
+            IdentityResolution(entity="vendor", marketplace="amazon", local_id="E", state=PENDING_REVIEW,
+                               local_fingerprint="x"),
+        ])
+        session.commit()
+        results = {(r.auto_accept, r.min_auto_evidence): r
+                   for r in replay(session, _config(), (90, 95), (0.0, 0.5))}
+
+    def counts(key):
+        r = results[key]
+        return r.decisions, r.would_link_correctly, r.would_link_wrongly, r.still_reviewed
+
+    assert counts((90, 0.0)) == (4, 2, 2, 0)   # A, B right; C homonym and D wrong
+    assert counts((95, 0.0)) == (4, 1, 2, 1)   # B (92%) now reviewed
+    assert counts((95, 0.5)) == (4, 1, 1, 2)   # evidence rule stops C; D (CNPJ 96%) still wrong
+    assert recommend(list(results.values())) is None  # no setting is free of wrong links here
+    assert recommend([results[(95, 0.5)].__class__(99, 0.5, 4, 1, 0)]).auto_accept == 99

@@ -56,6 +56,9 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # May start extractions and identity syncs from the interface (admins always can).
     can_run_jobs: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Sign-in limiting (identity.users.authenticate).
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
