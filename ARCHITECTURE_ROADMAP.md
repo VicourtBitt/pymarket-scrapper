@@ -315,7 +315,132 @@ New dependencies: `rapidfuzz`, `flask`, `flask-login`, `flask-wtf`
 - **Mercado Libre crawler** (placeholder today) and a read-only "viewer" role.
 - **Python versions:** CI uses 3.13 only; the README's 3.10+ is untested.
 
+## 10. Sale Opportunities for Marketing (Sprint 5) — design, not implemented
+
+**Goal:** Find companies that **buy from us** and that, in their marketplace
+store, **sell products from other companies for which we have a similar
+product**. Each such case is a *sale opportunity* the marketing team can use
+in campaigns ("you sell brand X tomato seeds; we have an equivalent").
+
+### 10.0. Definitions
+- **Customer:** a scraped vendor linked to the ERP customer table `ftclcr00`
+  (*faturamento cliente credor*) by identity resolution.
+- **Our product:** a product whose title matches our ownership rules (the brand
+  ISLA or one of our product lines), or one an analyst marked as ours.
+- **Competitor product:** a product in a customer's storefront that is not ours.
+- **Opportunity:** (customer, competitor product, our most similar product),
+  with a similarity score and the reasons for it.
+
+### 10.1. Linking vendors to customers
+Vendor identity resolution points at the customer table (vendors are matched
+to customers, not suppliers):
+
+```yaml
+# configs/identity/vendor.yml (target section)
+target:
+  table: ftclcr00
+  key: codigo_contribuinte_alfa          # or a customer code column, if one exists
+  fields:
+    cnpj: codigo_contribuinte_alfa
+    name: razao_social
+```
+
+Everything else (read-only access, scoring, review queue) is unchanged. A
+vendor linked to `ftclcr00` is a customer; its storefront products are scanned.
+
+### 10.2. Recognizing our products (`configs/opportunities.yml`)
+```yaml
+ownership:
+  brand_patterns: ['\bisla\b']                       # always ours
+  line_patterns: ['\bpratipak\b', '\bpratipelet\b']  # distinctive line names: ours
+  weak_line_patterns: ['\bsuper\b', '\bpro\b', '\bmulti\b']
+  weak_requires: ['\bisla\b', '\bsementes?\b']       # generic words only count with this context
+```
+"Super", "Pro" and "Multi" are common words in competitors' titles too ("Adubo
+Super Fosfato"). Treating them alone as ours would hide real opportunities, so
+they only count together with context. Analysts can override any product
+("ours" / "not ours") in the web app; overrides win over rules.
+
+### 10.3. Our catalog
+1. **v1, no ERP dependency:** our products as seen on the marketplace (scraped
+   products matching the ownership rules), with title, price and link.
+2. **Later:** the ERP item table through YAML (same read-only, engine-agnostic
+   access as identity resolution), for products we sell but that are not listed.
+
+### 10.4. Similarity
+Similarity here means *equivalent product* (same species or product type,
+comparable size), not *same product*, and a person reviews before anything is
+used. Titles are first cleaned: brand and line words, units, packaging and
+filler words ("sementes", "pacote", "kit") are removed, quantities ("50 g",
+"100 sementes") are kept as a separate signal.
+
+The engine is a pluggable `SimilarityBackend` (`index(catalog)`,
+`search(text, k)` → items with score and reasons):
+
+- **v1, PostgreSQL (no new infrastructure):** full-text search with Portuguese
+  stemming (`to_tsvector('portuguese', unaccent(title))`) plus the existing
+  trigram index to shortlist, then re-scored in Python: species/name tokens
+  (rapidfuzz), optional species dictionary, quantity and price band.
+- **Elasticsearch (optional):** the same interface backed by BM25 with the
+  Brazilian analyzer, synonyms and fuzziness. Worth it with a large catalog,
+  many synonyms, or if the company already runs Elasticsearch. Selected in YAML;
+  the synonym list (e.g. "alface americana" = "alface iceberg") is shared.
+
+### 10.5. Data model
+- **`opportunities`:** marketplace, customer vendor and its ERP customer code,
+  competitor product, our suggested product, score, reasons (JSON), status
+  (`new`, `in_campaign`, `dismissed`), dismiss reason, campaign tag, notes,
+  `first_found_at`, `last_seen_at`, `still_listed` (the customer still sells
+  it). Unique (marketplace, vendor, competitor product, our product); a
+  dismissed pair is never suggested again.
+- **`product_ownership_overrides`:** product, ours / not ours, who and when.
+
+### 10.6. Finding opportunities
+`python main.py find-opportunities [--marketplace amazon] [--min-score 60]`,
+also from the Runs page and schedules:
+1. Optionally refresh the storefronts of linked customers (extraction job).
+2. Classify each storefront product as ours / competitor.
+3. For each competitor product, search our catalog; keep the best matches above
+   the minimum score.
+4. Upsert opportunities; mark those whose product is no longer listed.
+
+### 10.7. Marketing screens
+- **Opportunities by customer:** customer name, CNPJ, ERP code, number of
+  opportunities, top species; filters by species, our product line, score,
+  status and campaign.
+- **Opportunity detail:** competitor product and our product side by side with
+  the reasons; actions: add to a campaign, dismiss (not similar / not
+  relevant), mark a product as ours / not ours.
+- **Insights:** species and competitor brands most sold by our customers.
+- **Export:** CSV per campaign (customer, CNPJ, competitor products, our
+  suggestions, links).
+
+### 10.8. Quality
+A labelled set of title pairs (equivalent / not equivalent, including tricky
+species and sizes) with an evaluation report and quality gate, as for identity
+resolution: the right product of ours in the top suggestion, few
+non-equivalent suggestions.
+
+### 10.9. Delivery steps
+1. Vendor → `ftclcr00` link, ownership rules and overrides, "ours /
+   competitor" shown on product pages.
+2. Title cleaning, PostgreSQL similarity backend, labelled set and report.
+3. `opportunities` table and `find-opportunities` job (CLI, Runs, schedules).
+4. Marketing screens and CSV export.
+5. Optional: ERP item catalog, Elasticsearch backend.
+
+### 10.10. Open questions
+- Database engine and schema of `ftclcr00`; is there a customer code column
+  besides `codigo_contribuinte_alfa`, and is the CNPJ stored with punctuation?
+  Does the column also hold CPFs (individuals)?
+- Are "Super", "Pro" and "Multi" always ours inside a seed title, or can
+  competitors use them too?
+- Is there a species list (or category) for our products, and does the company
+  already run Elasticsearch?
+- How does marketing define a campaign (a name and date range is assumed)?
+
 ## Tech Lead Directives (For AI Agents)
+*   **When working on sale opportunities:** Keep ownership words, synonyms and similarity settings in `configs/opportunities.yml`, never in Python; never suggest a product that the ownership rules or an analyst override mark as ours; never re-suggest a dismissed pair.
 *   **When working on identity resolution:** Reject table or column names hardcoded in Python (they belong in `configs/identity/*.yml`), any write to the external database, and any sync logic that overwrites a decision made by a person.
 *   **When evaluating requests:** Check this roadmap first. If a Developer agent attempts to hardcode a selector to extract a vendor page, reject it and demand they add the selector to the YAML configuration.
 *   **When designing the Vendor Crawler:** Ensure it receives the same `LocalizedSanitization` instance to handle varied phone number and email formatting globally.
