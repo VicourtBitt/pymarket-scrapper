@@ -167,7 +167,7 @@ def test_sync_works_through_a_select_only_login_and_changes_nothing(factory, erp
         ])
         session.commit()
     before = _suppliers(erp["admin"])
-    config = load_identity_config("vendor", ROOT / "configs" / "identity")
+    config = load_identity_config("vendor", ROOT / "tests" / "fixtures" / "identity_golden")
     source = ExternalSource(config, erp["reader_url"])
     try:
         result = IdentitySync(factory, config, source).run()
@@ -190,7 +190,7 @@ def test_sync_works_through_a_select_only_login_and_changes_nothing(factory, erp
 def test_external_connections_are_read_only_even_with_full_access_credentials(erp, database_url) -> None:
     from identity import ExternalSource, load_identity_config
 
-    config = load_identity_config("vendor", ROOT / "configs" / "identity")
+    config = load_identity_config("vendor", ROOT / "tests" / "fixtures" / "identity_golden")
     source = ExternalSource(config, database_url)  # owner/superuser credentials
     try:
         with pytest.raises(DBAPIError, match="read-only transaction"):
@@ -212,7 +212,7 @@ def test_two_analysts_cannot_both_decide_the_same_record(factory, erp) -> None:
         session.commit()
         ana = create_user(session, "ana", "analyst-password")
         bia = create_user(session, "bia", "analyst-password")
-    config = load_identity_config("vendor", ROOT / "configs" / "identity")
+    config = load_identity_config("vendor", ROOT / "tests" / "fixtures" / "identity_golden")
     source = ExternalSource(config, erp["reader_url"])
     try:
         IdentitySync(factory, config, source).run()
@@ -283,3 +283,44 @@ def test_also_viewed_relations_count_sightings_and_never_overwrite_products(fact
                                                       {"description": "rich"})
     assert (r2.title, r2.price) == ("Two", None)
     assert "related" not in main.metadata_blob  # stored as relations, not in metadata
+
+
+def test_customers_from_a_table_with_suppliers_and_padded_char_codes(factory, database_url) -> None:
+    """ftclcr00-like: composite key (codigo char + tipo_cliente), C and F rows."""
+    from identity import ExternalSource, IdentitySync, IdentityConfig
+    from models import VendorRecord
+
+    admin = create_engine(database_url)
+    with admin.begin() as connection:
+        connection.execute(text("DROP SCHEMA IF EXISTS erp CASCADE"))
+        connection.execute(text("CREATE SCHEMA erp"))
+        connection.execute(text(
+            "CREATE TABLE erp.ftclcr00 (codigo char(8), tipo_cliente char(1), codigo_contribuinte_alfa varchar(20), "
+            "razao_social varchar(200), PRIMARY KEY (codigo, tipo_cliente))"
+        ))
+        connection.execute(text(
+            "INSERT INTO erp.ftclcr00 VALUES ('245800', 'C', '11.222.333/0001-81', 'Sementes Horizonte Ltda'), "
+            "('245800', 'F', '11.222.333/0001-81', 'Sementes Horizonte Ltda')"
+        ))
+    config = IdentityConfig.model_validate({
+        "entity": "vendor",
+        "target": {"schema": "erp", "table": "ftclcr00", "key": ["codigo", "tipo_cliente"],
+                   "where": {"tipo_cliente": "C"},
+                   "fields": {"cnpj": "codigo_contribuinte_alfa", "name": "razao_social"}},
+        "narrowing": [{"strategy": "exact", "field": "cnpj", "normalize": "digits",
+                       "variants": ["raw", "normalized", "formatted_cnpj"]}],
+        "signals": {"cnpj": {"comparer": "exact", "normalize": "cnpj", "weight": 1, "decisive": True}},
+    })
+    with factory() as session:
+        session.add(VendorRecord(marketplace="amazon", vendor_id="S1", name="Horizonte", cnpj="11222333000181"))
+        session.commit()
+    source = ExternalSource(config, database_url)
+    try:
+        assert IdentitySync(factory, config, source).run().counts == {"linked": 1}
+    finally:
+        source.close()
+        with admin.begin() as connection:
+            connection.execute(text("DROP SCHEMA erp CASCADE"))
+        admin.dispose()
+    with factory() as session:
+        assert session.get(VendorRecord, ("amazon", "S1")).external_id == "245800C"  # char padding trimmed

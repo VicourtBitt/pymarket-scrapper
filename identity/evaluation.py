@@ -24,6 +24,8 @@ from models import Base, IdentityResolution, VendorRecord
 from models.identity import LINKED, NO_MATCH, PENDING_REVIEW
 
 GOLDEN_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "identity_golden"
+# The reference configuration the quality gate measures (see its header).
+REFERENCE_CONFIG_DIR = GOLDEN_DIR
 MARKETPLACE = "golden"
 
 # Outcome classes
@@ -104,6 +106,33 @@ def _classify(expected: Optional[str], state: str, linked: Optional[str], keys: 
     return MISSED if expected else CORRECT_NO_MATCH
 
 
+def _filter_value(config: IdentityConfig, column: str) -> str:
+    value = config.target.where.get(column, "")
+    return str(value[0] if isinstance(value, list) else value)
+
+
+def _erp_row(config: IdentityConfig, row: dict[str, str]) -> dict[str, Optional[str]]:
+    """Lay a fixture supplier (keyed by our field names) out in the config's columns.
+
+    The first key column takes the fixture key; other key columns and the
+    ``where`` columns take the filter value, so the row passes the filter.
+    """
+    target = config.target
+    values: dict[str, Optional[str]] = {column: _filter_value(config, column) or None for column in target.where}
+    for index, column in enumerate(target.key_columns):
+        values[column] = row["key"] if index == 0 else (_filter_value(config, column) or None)
+    for field, column in target.fields.items():
+        values[column] = row.get(field) or None
+    return values
+
+
+def _expected_key(config: IdentityConfig, key: str) -> str:
+    """The external ID the config produces for fixture key ``key``."""
+    target = config.target
+    parts = [key] + [_filter_value(config, column) for column in target.key_columns[1:]]
+    return target.key_separator.join(parts)
+
+
 def evaluate(config: IdentityConfig, golden_dir: Path = GOLDEN_DIR) -> Report:
     """Run the real sync over the labelled test set and classify each vendor."""
     suppliers = _rows(golden_dir / "erp_suppliers.csv")
@@ -117,14 +146,12 @@ def evaluate(config: IdentityConfig, golden_dir: Path = GOLDEN_DIR) -> Report:
             connection.execute(f"ATTACH DATABASE '{erp_file}' AS erp")
 
         target = config.target
-        columns = [target.key, *target.fields.values()]
-        table = Table(target.table, MetaData(), *[Column(name, String) for name in dict.fromkeys(columns)],
+        columns = list(dict.fromkeys([*target.key_columns, *target.fields.values(), *target.where]))
+        table = Table(target.table, MetaData(), *[Column(name, String) for name in columns],
                       schema=target.schema_)
         table.metadata.create_all(erp_engine)
         with erp_engine.begin() as connection:
-            connection.execute(insert(table), [
-                {name: (row.get(name) or None) for name in dict.fromkeys(columns)} for row in suppliers
-            ])
+            connection.execute(insert(table), [_erp_row(config, row) for row in suppliers])
 
         local_engine = create_engine(f"sqlite:///{Path(workdir) / 'local.db'}")
         Base.metadata.create_all(local_engine)
@@ -158,7 +185,7 @@ def evaluate(config: IdentityConfig, golden_dir: Path = GOLDEN_DIR) -> Report:
             for row in vendors:
                 resolution = resolutions[row["vendor_id"]]
                 candidates = [(c.external_key, float(c.score)) for c in resolution.candidates]
-                expected = row["expected"] or None
+                expected = _expected_key(config, row["expected"]) if row["expected"] else None
                 report.results.append(CaseResult(
                     vendor_id=row["vendor_id"], name=row["name"], case=row["case"], expected=expected,
                     state=resolution.state, linked=resolution.external_key, candidates=candidates,

@@ -1,6 +1,7 @@
 """Quality gate: identity resolution on the labelled test set.
 
-The thresholds below are the floor for the shipped ``configs/identity/vendor.yml``.
+The thresholds below are the floor for the reference configuration
+``tests/fixtures/identity_golden/vendor.yml`` (the matching engine and rules).
 A change that links a vendor to the wrong ERP supplier fails the build.
 """
 
@@ -19,7 +20,7 @@ from identity.evaluation import (
     with_thresholds,
 )
 
-CONFIG = load_identity_config("vendor", Path(__file__).parents[1] / "configs" / "identity")
+CONFIG = load_identity_config("vendor", Path(__file__).parent / "fixtures" / "identity_golden")
 
 
 @pytest.fixture(scope="module")
@@ -77,3 +78,12 @@ def test_store_names_are_compared_with_erp_trade_names(report) -> None:
     by_id = {result.vendor_id: result for result in report.results}
     for vendor_id, supplier in (("V21", "F-119"), ("V24", "F-122")):
         assert by_id[vendor_id].candidates[0] == (supplier, 100.0)
+
+
+def test_production_customer_config_also_passes_the_gate() -> None:
+    """configs/identity/vendor.yml: ERP customers (ftclcr00, CNPJ + name only)."""
+    production = load_identity_config("vendor", Path(__file__).parents[1] / "configs" / "identity")
+    assert production.target.key_columns == ["codigo", "tipo_cliente"]
+    assert production.target.where == {"tipo_cliente": "C"}
+    result = evaluate(production)
+    assert result.wrong_links == 0 and result.found_rate >= 0.95

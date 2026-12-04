@@ -1,4 +1,4 @@
-supplier_code,tax_id,legal_name,trade_name,phone
+key,cnpj,name,trade_name,phone
 F-101,11.222.333/0001-81,Sementes Horizonte Comércio Ltda,Horizonte Sementes,(31) 3222-1001
 F-102,11222333000262,Sementes Horizonte Comércio Ltda,Horizonte Sementes - Filial BH,(31) 3222-1002
 F-103,22.333.444/0001-81,Agro Verde Comércio de Insumos Ltda,Agro Verde,

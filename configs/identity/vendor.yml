@@ -1,41 +1,38 @@
-# Identity resolution for scraped vendors (ARCHITECTURE_ROADMAP.md §6).
-# The target table and column names below are an EXAMPLE: replace them with
-# the supplier table of your external database.
+# Link scraped vendors to OUR CUSTOMERS in the ERP (ARCHITECTURE_ROADMAP.md §6, §10).
+#
+# ftclcr00 ("faturamento cliente credor") holds customers and suppliers; the
+# composite key is codigo + tipo_cliente (C = customer, F = supplier), stored in
+# vendors.external_id as e.g. "245800C". Only customers are matching targets.
 entity: vendor
-connection_env: EXTERNAL_DATABASE_URL   # read-only credentials
+connection_env: EXTERNAL_DATABASE_URL     # read-only credentials
 
 target:
-  schema: erp
-  table: suppliers
-  key: supplier_code                    # stored in vendors.external_id
-  fields:                               # local field -> external column
-    cnpj: tax_id
-    name: legal_name
-    trade_name: trade_name
-    phone: phone
+  # schema: <ERP schema>                  # set if ftclcr00 is not in the default schema
+  table: ftclcr00
+  key: [codigo, tipo_cliente]             # "245800" + "C" -> "245800C" (CHAR padding trimmed)
+  where:
+    tipo_cliente: C
+  fields:                                 # our field -> ERP column
+    cnpj: codigo_contribuinte_alfa
+    name: razao_social
 
 narrowing:
   - {strategy: exact, field: cnpj, normalize: digits, variants: [raw, normalized, formatted_cnpj]}
   - {strategy: prefix, field: name, normalize: casefold_unaccent, length: 6}
-  - {strategy: tokens, field: name, normalize: casefold_unaccent, min_token_length: 4, also_against: [trade_name]}
-  - {strategy: tokens, field: trade_name, normalize: casefold_unaccent, min_token_length: 4}
-  # Optional, PostgreSQL with the pg_trgm extension only (skipped elsewhere):
+  - {strategy: tokens, field: name, normalize: casefold_unaccent, min_token_length: 4}
+  # PostgreSQL with pg_trgm only (skipped elsewhere):
   # - {strategy: pg_trgm, field: name, threshold: 0.3}
 
 signals:
-  # "cnpj" ignores numbers with invalid check digits (typos) instead of
-  # treating them as a different company.
-  cnpj:       {comparer: exact, normalize: cnpj, weight: 0.6, decisive: true}
-  # A store name is often the ERP trade name: compare it with both.
-  name:       {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.25, also_against: [trade_name]}
-  trade_name: {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.05}
-  # "phone" compares the last 10 digits (+55 31 3333-4444 == (31) 3333-4444).
-  phone:      {comparer: exact, normalize: phone, weight: 0.1}
+  # "cnpj" ignores numbers with invalid check digits (typos) instead of treating
+  # them as a different company.
+  cnpj: {comparer: exact, normalize: cnpj, weight: 0.75, decisive: true}
+  name: {comparer: fuzzy_name, normalize: casefold_unaccent, weight: 0.25}
 
 thresholds:
   auto_accept: 95        # link without review
   review_floor: 60       # discard candidates below
   ambiguity_margin: 10   # top must beat the runner-up by this to auto-link
-  min_auto_evidence: 0.5 # share of signal weight both sides must have (CNPJ here)
+  min_auto_evidence: 0.5 # the CNPJ must be on both sides for an automatic link
 
 max_candidates: 5

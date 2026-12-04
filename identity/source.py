@@ -35,7 +35,7 @@ class ExternalSource:
         )
         missing = [
             column
-            for column in [target.key, *target.fields.values()]
+            for column in [*target.key_columns, *target.fields.values(), *target.where]
             if column not in self.table.c
         ]
         if missing:
@@ -60,7 +60,7 @@ class ExternalSource:
                 clause = self._clause(step, local.get(step.field), connection)
                 if clause is None:
                     continue
-                statement = self._select().where(clause).limit(budget)
+                statement = self._select().where(clause, *self._fixed_conditions()).limit(budget)
                 if step.strategy == "pg_trgm":
                     statement = statement.order_by(
                         func.similarity(self._column(step.field), str(local[step.field])).desc()
@@ -76,15 +76,27 @@ class ExternalSource:
 
     def _select(self) -> Any:
         target = self.config.target
-        columns = [self.table.c[target.key].label("__key__")] + [
-            self.table.c[column].label(field) for field, column in target.fields.items()
-        ]
+        columns = [self.table.c[column].label(f"__key_{index}__")
+                   for index, column in enumerate(target.key_columns)]
+        columns += [self.table.c[column].label(field) for field, column in target.fields.items()]
         return select(*columns)
 
-    @staticmethod
-    def _external_record(row: Any) -> ExternalRow:
-        data = {key: _jsonable(value) for key, value in row.items() if key != "__key__"}
-        return {"key": str(row["__key__"]), "fields": data}
+    def _fixed_conditions(self) -> list[Any]:
+        """``target.where`` as bound-parameter conditions (portable SQL)."""
+        conditions = []
+        for column, value in self.config.target.where.items():
+            if isinstance(value, list):
+                conditions.append(self.table.c[column].in_(value))
+            else:
+                conditions.append(self.table.c[column] == value)
+        return conditions
+
+    def _external_record(self, row: Any) -> ExternalRow:
+        target = self.config.target
+        # Trim each part: legacy CHAR columns pad values with spaces.
+        parts = [str(row[f"__key_{index}__"]).strip() for index in range(len(target.key_columns))]
+        data = {key: _jsonable(value) for key, value in row.items() if not key.startswith("__key_")}
+        return {"key": target.key_separator.join(parts), "fields": data}
 
     def _clause(self, step: NarrowingStep, value: Any, connection: Any) -> Any:
         """The step's condition on its own column OR any ``also_against`` column."""
