@@ -154,3 +154,8 @@ h3 { font-size: 1rem; margin: 18px 0 8px; }
 .run-cancelled { background: var(--missing); color: var(--muted); }
 /* The hidden attribute does not hide SVG elements; the crosshair only shows on hover. */
 .chart svg [hidden] { display: none; }
+
+/* ---- ownership (sale opportunities) ------------------------------------ */
+.badge.ours { background: var(--match); color: var(--match-text); }
+.badge.competitor { background: var(--partial); color: var(--partial-text); }
+.ownership-actions { margin-top: 6px; }

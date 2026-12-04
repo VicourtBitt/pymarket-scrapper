@@ -42,8 +42,9 @@ Configuration
 
 Each entity has its own file, ``configs/identity/vendor.yml`` and
 ``configs/identity/product.yml``. Table and column names live only in these
-files, never in Python. The files in the repository are examples: replace the
-target table and columns with those of your external database.
+files, never in Python. ``vendor.yml`` links vendors to our **customers** in
+the ERP table ``ftclcr00`` (see :ref:`composite-keys`); ``product.yml`` is an
+example to adapt. The example below shows every option with a generic table.
 
 .. code-block:: yaml
 
@@ -77,6 +78,27 @@ target table and columns with those of your external database.
      min_auto_evidence: 0.5
 
    max_candidates: 5
+
+.. _composite-keys:
+
+Composite keys and row filters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``key`` may list several columns; their values, trimmed of the spaces that
+``CHAR`` columns add, are joined with ``key_separator`` (default: nothing)
+into the external ID. ``where`` adds fixed conditions to every query (a list
+means "one of"), so a table holding several kinds of records can be read as
+one kind. The production vendor configuration uses both:
+
+.. code-block:: yaml
+
+   target:
+     table: ftclcr00
+     key: [codigo, tipo_cliente]     # "245800" + "C" -> "245800C"
+     where: {tipo_cliente: C}        # customers only (F = supplier)
+     fields: {cnpj: codigo_contribuinte_alfa, name: razao_social}
+
+A company registered only as a supplier is then never a candidate.
 
 Local fields
 ~~~~~~~~~~~~
@@ -314,8 +336,12 @@ CNPJ that contradicts the closest name, accents, abbreviations and reordered
 words, name-only vendors, vendors that are not in the ERP, and homonyms (a
 different company with exactly the same legal name).
 
-``python scripts/evaluate_identity.py`` runs the real sync with
-``configs/identity/vendor.yml`` over that set and reports:
+``python scripts/evaluate_identity.py`` runs the real sync over that set with
+the reference configuration ``tests/fixtures/identity_golden/vendor.yml`` (a
+rich supplier table: CNPJ, legal and trade name, phone) and reports the items
+below. Add ``--config-dir configs/identity`` to measure the production
+configuration instead; the test set is laid out in that configuration's
+columns, so composite keys and filters are covered too.
 
 * **wrong automatic links** (the number that must stay at zero);
 * the share of vendors in the ERP **linked automatically**;

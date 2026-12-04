@@ -32,6 +32,19 @@
     {% if resolution %}<div class="small"><a href="{{ url_for('views.resolution', resolution_id=resolution.resolution_id, state='all') }}">open in review</a>
       {% if resolution.top_score is not none %}· top score {{ resolution.top_score | pct }}{% endif %}</div>{% endif %}
   </section>
+  {% if ownership %}
+  <section class="card stat">
+    <div class="stat-label">Brand</div>
+    <div class="stat-value small-value"><span class="badge {{ 'ours' if ownership.is_ours else 'competitor' }}">{{ 'ours' if ownership.is_ours else 'competitor' }}</span></div>
+    <div class="muted small">{{ ownership.reason }}</div>
+    <form class="ownership-actions" method="post" action="{{ url_for('data.set_ownership', marketplace=item.marketplace, product_id=item.product_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if ownership.source == 'override' %}<button type="submit" name="ownership" value="rules" class="link">Use the title rules</button>
+      {% elif ownership.is_ours %}<button type="submit" name="ownership" value="competitor" class="link">Mark as competitor</button>
+      {% else %}<button type="submit" name="ownership" value="ours" class="link">Mark as ours</button>{% endif %}
+    </form>
+  </section>
+  {% endif %}
   <section class="card stat">
     <div class="stat-label">Seen in searches</div>
     <div class="stat-value">{{ history | length }}</div>

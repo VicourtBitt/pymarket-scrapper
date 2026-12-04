@@ -310,7 +310,8 @@ formatting differences). The report shows wrong links, automation and recall,
 and compares threshold settings:
 
 ```bash
-python scripts/evaluate_identity.py
+python scripts/evaluate_identity.py                                # reference configuration
+python scripts/evaluate_identity.py --config-dir configs/identity  # production (ftclcr00) configuration
 ```
 
 GitHub Actions (`.github/workflows/tests.yml`) runs all tests against a

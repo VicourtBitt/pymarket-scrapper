@@ -5,14 +5,17 @@ import io
 from decimal import Decimal, InvalidOperation
 from typing import Any, Iterator, Optional
 
-from flask import Blueprint, Response, abort, current_app, render_template, request, stream_with_context
-from flask_login import login_required
+from flask import (Blueprint, Response, abort, current_app, flash, redirect, render_template, request,
+                   stream_with_context, url_for)
+from flask_login import current_user, login_required
 from sqlalchemy import and_, func, or_, select
 
+from models.database import utc_now
 from models.database import (
     ExtractionRun,
     ExtractionSearch,
     ProductObservation,
+    ProductOwnershipOverride,
     ProductRecord,
     ProductRelation,
     VendorRecord,
@@ -37,6 +40,44 @@ PRODUCT_SORTS = {
     "price_desc": (ProductRecord.price.desc().nulls_last(),),
 }
 CSV_LIMIT = 50_000
+
+
+def _ownership_rules():
+    """Title rules from configs/opportunities.yml, loaded once (None if absent)."""
+    if "ownership_rules" not in current_app.extensions:
+        from models.config_reader import ConfigReaderError
+        from opportunities import OwnershipRules, load_opportunities_config
+
+        try:
+            rules = OwnershipRules(load_opportunities_config().ownership)
+        except ConfigReaderError:
+            current_app.logger.warning("opportunities configuration unavailable; ownership hidden")
+            rules = None
+        current_app.extensions["ownership_rules"] = rules
+    return current_app.extensions["ownership_rules"]
+
+
+def _ownerships(products: list[ProductRecord]) -> dict[tuple[str, str], Any]:
+    """Ours / competitor verdict for each product (overrides first, then rules)."""
+    rules = _ownership_rules()
+    if rules is None or not products:
+        return {}
+    keys = [(p.marketplace, p.product_id) for p in products]
+    overrides = {
+        (o.marketplace, o.product_id): o for o in db().scalars(
+            select(ProductOwnershipOverride).where(
+                or_(*[and_(ProductOwnershipOverride.marketplace == m, ProductOwnershipOverride.product_id == i)
+                      for m, i in keys])
+            )
+        )
+    }
+    verdicts = {}
+    for product_row in products:
+        override = overrides.get((product_row.marketplace, product_row.product_id))
+        verdicts[(product_row.marketplace, product_row.product_id)] = rules.classify(
+            product_row.title, override.is_ours if override else None, override.decided_by if override else None,
+        )
+    return verdicts
 
 
 def _decimal(name: str) -> Optional[Decimal]:
@@ -124,6 +165,7 @@ def products():
     rows = session.execute(statement.limit(size).offset((page - 1) * size)).all()
     return render_template(
         "data/products.html", rows=rows, filters=filters, query_args=_query_args(filters),
+        ownership=_ownerships([product_row for product_row, _ in rows]),
         total=total, page=page, pages=max(1, -(-total // size)),
         marketplaces=_marketplaces(ProductRecord), sorts=PRODUCT_SORTS,
     )
@@ -215,10 +257,37 @@ def product(marketplace: str, product_id: str):
     return render_template(
         "data/product.html", item=item, vendor=vendor, history=history, chart=chart,
         related_by=related_by, appears_in=appears_in, relation_labels=RELATION_LABELS,
+        ownership=_ownerships([item]).get((item.marketplace, item.product_id)),
         details=metadata.get("details") or {}, description=metadata.get("description"),
         features=metadata.get("features") or [], reviews=metadata.get("reviews") or [],
         resolution=_resolution(ENTITY_PRODUCT, marketplace, product_id),
     )
+
+
+@bp.route("/products/<marketplace>/<path:product_id>/ownership", methods=["POST"])
+@login_required
+def set_ownership(marketplace: str, product_id: str):
+    """Mark a product as ours / a competitor's, or go back to the title rules."""
+    session = db()
+    item = session.get(ProductRecord, (marketplace, product_id)) or abort(404)
+    choice = request.form.get("ownership")
+    existing = session.get(ProductOwnershipOverride, (marketplace, product_id))
+    if choice in ("ours", "competitor"):
+        if existing is None:
+            existing = ProductOwnershipOverride(marketplace=marketplace, product_id=product_id, is_ours=False)
+            session.add(existing)
+        existing.is_ours = choice == "ours"
+        existing.decided_by = current_user.username
+        existing.decided_at = utc_now()
+        flash(f"Marked as {'ours' if existing.is_ours else 'a competitor product'}.", "success")
+    elif choice == "rules":
+        if existing is not None:
+            session.delete(existing)
+        flash("Back to the title rules.", "success")
+    else:
+        abort(400)
+    session.commit()
+    return redirect(url_for("data.product", marketplace=item.marketplace, product_id=item.product_id))
 
 
 # ------------------------------------------------------------------- vendors

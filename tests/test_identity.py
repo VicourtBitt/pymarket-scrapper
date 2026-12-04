@@ -505,3 +505,69 @@ def test_tuning_replays_human_decisions(local_db) -> None:
     assert counts((95, 0.5)) == (4, 1, 1, 2)   # evidence rule stops C; D (CNPJ 96%) still wrong
     assert recommend(list(results.values())) is None  # no setting is free of wrong links here
     assert recommend([results[(95, 0.5)].__class__(99, 0.5, 4, 1, 0)]).auto_accept == 99
+
+
+# ------------------------------------------- composite keys and row filters
+FTCLCR00 = [  # codigo, tipo_cliente, CNPJ, razao_social  (C = customer, F = supplier)
+    ("245800  ", "C", "11.222.333/0001-81", "Sementes Horizonte Comércio Ltda"),
+    ("245800  ", "F", "11.222.333/0001-81", "Sementes Horizonte Comércio Ltda"),
+    ("300100  ", "F", "22333444000181", "Agro Verde Comércio de Insumos Ltda"),
+]
+
+
+def _ftclcr00(tmp_path: Path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'ftclcr00.db'}")
+    metadata = MetaData()
+    table = Table("ftclcr00", metadata, Column("codigo", String), Column("tipo_cliente", String),
+                  Column("codigo_contribuinte_alfa", String), Column("razao_social", String))
+    metadata.create_all(engine)
+    with engine.begin() as connection:
+        connection.execute(insert(table), [dict(zip(("codigo", "tipo_cliente", "codigo_contribuinte_alfa",
+                                                     "razao_social"), row)) for row in FTCLCR00])
+    return engine
+
+
+def _customer_config(**target_overrides: Any) -> IdentityConfig:
+    target = {"table": "ftclcr00", "key": ["codigo", "tipo_cliente"],
+              "fields": {"cnpj": "codigo_contribuinte_alfa", "name": "razao_social"},
+              "where": {"tipo_cliente": "C"}, **target_overrides}
+    return IdentityConfig.model_validate({
+        "entity": "vendor", "target": target,
+        "narrowing": [{"strategy": "exact", "field": "cnpj", "normalize": "digits",
+                       "variants": ["raw", "normalized", "formatted_cnpj"]},
+                      {"strategy": "tokens", "field": "name", "normalize": "casefold_unaccent"}],
+        "signals": {"cnpj": {"comparer": "exact", "normalize": "cnpj", "weight": 0.6, "decisive": True},
+                    "name": {"comparer": "fuzzy_name", "normalize": "casefold_unaccent", "weight": 0.4}},
+    })
+
+
+def test_composite_key_and_row_filter_read_only_customers(tmp_path) -> None:
+    engine = _ftclcr00(tmp_path)
+    source = ExternalSource(_customer_config(), engine)
+    # The CNPJ exists as customer (C) and supplier (F): only the customer is offered,
+    # with the trimmed composite code.
+    assert [row["key"] for row in source.candidates({"cnpj": "11222333000181", "name": None})] == ["245800C"]
+    # A company registered only as a supplier is never a candidate.
+    assert source.candidates({"cnpj": "22333444000181", "name": "Agro Verde Comercio de Insumos"}) == []
+    both = ExternalSource(_customer_config(where={"tipo_cliente": ["C", "F"]}, key_separator="-"), engine)
+    assert sorted(r["key"] for r in both.candidates({"cnpj": "11222333000181", "name": None})) == [
+        "245800-C", "245800-F"]
+    engine.dispose()
+
+
+def test_sync_links_vendors_to_composite_customer_codes(local_db, tmp_path) -> None:
+    engine = _ftclcr00(tmp_path)
+    _add_vendor(local_db, "S1", "Horizonte Sementes Oficial", cnpj="11222333000181")
+    config = _customer_config()
+    IdentitySync(local_db, config, ExternalSource(config, engine)).run()
+    assert _external_id(local_db, "S1") == "245800C"
+    engine.dispose()
+
+
+def test_where_and_key_columns_must_exist(tmp_path) -> None:
+    engine = _ftclcr00(tmp_path)
+    with pytest.raises(ValueError, match="nope"):
+        ExternalSource(_customer_config(where={"nope": "C"}), engine)
+    with pytest.raises(ValueError, match="at least one column"):
+        _customer_config(key=[])
+    engine.dispose()

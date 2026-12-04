@@ -41,7 +41,7 @@
 <p class="muted small">{{ "{:,}".format(total) }} products</p>
 <div class="table-wrap">
 <table class="grid clickable">
-  <thead><tr><th>Product</th><th>Marketplace</th><th class="num">Price</th><th>Vendor</th><th>ERP</th><th>Updated</th></tr></thead>
+  <thead><tr><th>Product</th><th>Marketplace</th><th class="num">Price</th><th>Vendor</th>{% if ownership %}<th>Brand</th>{% endif %}<th>ERP</th><th>Updated</th></tr></thead>
   <tbody>
   {% for product, vendor_name in rows %}
   <tr>
@@ -50,6 +50,8 @@
     <td>{{ product.marketplace }}</td>
     <td class="num">{% if product.price and product.price > 0 %}{{ product.price | money(product.currency) }}{% else %}<span class="warn-text">no price</span>{% endif %}</td>
     <td>{% if product.vendor_id %}<a class="above-row" href="{{ url_for('data.vendor', marketplace=product.marketplace, vendor_id=product.vendor_id) }}">{{ vendor_name or product.vendor_id }}</a>{% else %}<span class="warn-text">no vendor</span>{% endif %}</td>
+    {% if ownership %}{% set verdict = ownership.get((product.marketplace, product.product_id)) %}
+    <td>{% if verdict and verdict.is_ours %}<span class="badge ours" title="{{ verdict.reason }}">ours</span>{% else %}<span class="badge competitor" title="{{ verdict.reason if verdict else '' }}">competitor</span>{% endif %}</td>{% endif %}
     <td>{% if product.external_product_id %}<span class="badge state-linked">{{ product.external_product_id }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
     <td>{{ product.updated_at | when }}</td>
   </tr>

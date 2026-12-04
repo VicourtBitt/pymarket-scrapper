@@ -3,7 +3,7 @@
 import hashlib
 import re
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -21,8 +21,26 @@ class TargetTable(BaseModel):
 
     schema_: Optional[str] = Field(default=None, alias="schema")
     table: str
-    key: str = Field(description="External primary key; stored as the local external ID")
+    # One column, or several forming a composite key (e.g. [codigo, tipo_cliente]);
+    # their trimmed values are joined with key_separator into the external ID.
+    key: Union[str, list[str]] = Field(description="External key column(s); stored as the local external ID")
+    key_separator: str = ""
     fields: dict[str, str] = Field(description="local field name -> external column")
+    # Fixed conditions on every query, e.g. {tipo_cliente: C} to read only
+    # customers from a table that also holds suppliers. A list means "one of".
+    where: dict[str, Union[str, int, float, bool, list[Union[str, int, float, bool]]]] = Field(
+        default_factory=dict
+    )
+
+    @property
+    def key_columns(self) -> list[str]:
+        return [self.key] if isinstance(self.key, str) else list(self.key)
+
+    @model_validator(mode="after")
+    def _key_present(self) -> "TargetTable":
+        if not self.key_columns or any(not column for column in self.key_columns):
+            raise ValueError("target.key needs at least one column")
+        return self
 
 
 class NarrowingStep(BaseModel):

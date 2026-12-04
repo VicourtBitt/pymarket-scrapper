@@ -20,7 +20,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from identity import load_identity_config  # noqa: E402
 from identity.evaluation import (  # noqa: E402
     AUTO_CORRECT, AUTO_WRONG, CORRECT_NO_MATCH, MISSED, REVIEW_NOT_IN_ERP, REVIEW_WITH_ANSWER,
-    REVIEW_WITHOUT_ANSWER, GOLDEN_DIR, evaluate, with_thresholds,
+    REVIEW_WITHOUT_ANSWER, GOLDEN_DIR, REFERENCE_CONFIG_DIR, evaluate, with_thresholds,
 )
 
 LABELS = {
@@ -97,7 +97,9 @@ def sweep_lines(config) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--config-dir", type=Path, default=PROJECT_ROOT / "configs" / "identity")
+    parser.add_argument("--config-dir", type=Path, default=REFERENCE_CONFIG_DIR,
+                        help="Directory with vendor.yml (default: the reference config of the test set; "
+                             "pass configs/identity to measure your production config)")
     parser.add_argument("--no-sweep", action="store_true")
     parser.add_argument("--fail-on-wrong-links", action="store_true")
     args = parser.parse_args()
@@ -105,7 +107,8 @@ def main() -> int:
     config = load_identity_config("vendor", args.config_dir)
     report = evaluate(config)
     lines = ["# Identity resolution quality", "",
-             f"Test set: `{GOLDEN_DIR.relative_to(PROJECT_ROOT)}`, configuration: `{args.config_dir / 'vendor.yml'}`.", ""]
+             f"Test set: `{GOLDEN_DIR.relative_to(PROJECT_ROOT)}`, configuration: "
+             f"`{(args.config_dir / 'vendor.yml').resolve().relative_to(PROJECT_ROOT)}`.", ""]
     lines += summary_lines(report, "Current configuration")
     if not args.no_sweep:
         lines += sweep_lines(config)

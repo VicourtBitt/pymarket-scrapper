@@ -68,6 +68,15 @@ Identity resolution
 .. automodule:: identity.tuning
    :members:
 
+Sale opportunities
+------------------
+
+.. automodule:: opportunities.config
+   :members:
+
+.. automodule:: opportunities.ownership
+   :members:
+
 Jobs and schedules
 ------------------
 
