@@ -315,7 +315,7 @@ New dependencies: `rapidfuzz`, `flask`, `flask-login`, `flask-wtf`
 - **Mercado Libre crawler** (placeholder today) and a read-only "viewer" role.
 - **Python versions:** CI uses 3.13 only; the README's 3.10+ is untested.
 
-## 10. Sale Opportunities for Marketing (Sprint 6) — design, not implemented
+## 10. Sale Opportunities for Marketing (Sprint 5) — design, not implemented
 
 **Goal:** Find companies that **buy from us** and that, in their marketplace
 store, **sell products from other companies for which we have a similar
