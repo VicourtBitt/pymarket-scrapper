@@ -12,17 +12,15 @@ RULES = OwnershipRules(load_opportunities_config(Path(__file__).parents[1] / "co
 
 
 @pytest.mark.parametrize("title, ours", [
-    ("Sementes ISLA Tomate Cereja", True),
-    ("Sementes Isla® Rúcula Cultivada", True),
-    ("Kit Pratipak Alface", True),
-    ("Pratipelet Cenoura Brasília", True),
-    ("Sementes Super Tomate", True),
-    ("Semente Multi Flores Sortidas", True),
-    ("Sementes Pro Pimentão", True),
-    ("Sementes de Alface Feltrin", False),
-    ("Adubo Profissional 1kg", False),      # "pro" only as a whole word
-    ("Supermercado de Sementes", False),    # "super" only as a whole word
-    ("Vaso Multiuso", False),
+    ("Sementes ACME Tomate Cereja", True),
+    ("Sementes Acme® Rúcula Cultivada", True),
+    ("Kit Duo Alface e Rúcula", True),
+    ("Sementes Max Tomate", True),
+    ("Semente Eco Flores Sortidas", True),
+    ("Sementes de Alface Outra Marca", False),
+    ("Sementes de Maxixe", False),          # "max" only as a whole word
+    ("Adubo Ecológico 1kg", False),         # "eco" only as a whole word
+    ("Vaso Duplo", False),
     (None, False),
 ])
 def test_title_rules(title, ours) -> None:
@@ -30,11 +28,11 @@ def test_title_rules(title, ours) -> None:
 
 
 def test_reason_names_the_matching_word_and_overrides_win() -> None:
-    assert RULES.classify("Sementes ISLA Alface").reason == "brand “isla” in the title"
-    assert RULES.classify("Pratipak Couve").reason == "product line “pratipak” in the title"
-    override = RULES.classify("Sementes ISLA Alface", override=False, override_by="ana")
+    assert RULES.classify("Sementes ACME Alface").reason == "brand “acme” in the title"
+    assert RULES.classify("Duo Couve").reason == "product line “duo” in the title"
+    override = RULES.classify("Sementes ACME Alface", override=False, override_by="ana")
     assert (override.is_ours, override.source, override.reason) == (False, "override", "marked as a competitor by ana")
-    assert RULES.classify("Feltrin Alface", override=True).is_ours is True
+    assert RULES.classify("Outra Marca Alface", override=True).is_ours is True
 
 
 def test_invalid_patterns_are_rejected(tmp_path) -> None:

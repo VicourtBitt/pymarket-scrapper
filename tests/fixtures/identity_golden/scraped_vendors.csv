@@ -17,7 +17,7 @@ V15,Terra Fertil Adubos,,,,F-113,Name only and truncated
 V16,Gota a Gota Irrigação,50607080000116,,,F-114,Words reordered with CNPJ
 V17,Ferramentas do Campo,,,,F-115,Exact name without CNPJ
 V18,Grao de Ouro,70809010000158,,,F-116,Missing tilde with CNPJ
-V19,Sementes Isla,,,,F-117,Name only; the ERP has no tax ID for this supplier
+V19,Sementes Acme,,,,F-117,Name only; the ERP has no tax ID for this supplier
 V20,Natureza Viva Organicos,80901020000172,,,F-118,Short store name with CNPJ
 V21,Pomar Brasil,,,,F-119,Name only equal to the trade name
 V22,Campo Forte,21314151000194,,,F-121,CNPJ points to Campo Forte Máquinas although the name equals Rede Campo Forte's trade name

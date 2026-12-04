@@ -325,8 +325,8 @@ customer** to encourage them to buy ours instead.
 ### 10.0. Definitions
 - **Customer:** a scraped vendor linked to the ERP table `partners`
   as a customer (`party_type = 'C'`).
-- **Our product:** a product whose title has the brand ISLA or one of our
-  product lines (Super, Pro, Multi, Pratipak, Pratipelet), or one an analyst
+- **Our product:** a product whose title has our brand or one of our
+  product lines (configured in `configs/opportunities.yml`), or one an analyst
   marked as ours.
 - **Competitor product:** a product in a customer's storefront that is not ours.
 - **Opportunity:** (customer, competitor product, our most similar product),
@@ -351,7 +351,7 @@ found.
 
 ### 10.2. Recognizing our products — implemented
 `configs/opportunities.yml` lists the brand and product lines as whole-word
-patterns, matched ignoring case and accents ("Profissional" and "Supermercado"
+patterns, matched ignoring case and accents ("Maxixe" and "Ecológico"
 do not count). Competitors do not use our line names, so each counts on its own.
 The web app shows "ours / competitor" with the reason and lets analysts
 override it (`product_ownership_overrides`).

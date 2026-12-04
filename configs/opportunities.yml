@@ -3,12 +3,14 @@
 # Which marketplace products are OURS. Patterns are regular expressions matched
 # against the title, ignoring case and accents. Any match makes a product ours;
 # an analyst's "ours / competitor" override in the web app always wins.
+#
+# GENERIC EXAMPLE: "acme" and its lines are placeholders. Put your real brand
+# and product-line names in a private copy kept out of git, and point
+# OPPORTUNITIES_CONFIG at it (in the environment or .env).
 ownership:
   brand_patterns:
-    - '\bisla\b'
+    - '\bacme\b'
   line_patterns:            # our product lines (competitors do not use these names)
-    - '\bsuper\b'
-    - '\bpro\b'
-    - '\bmulti\b'
-    - '\bpratipak\b'
-    - '\bpratipelet\b'
+    - '\bmax\b'
+    - '\beco\b'
+    - '\bduo\b'

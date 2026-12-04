@@ -36,7 +36,7 @@ def client(tmp_path: Path):
         session.add_all([
             ProductRecord(marketplace="amazon", product_id="A1", title="Sementes de Tomate", price=Decimal("12.50"),
                           currency="BRL", vendor_id="SELLER1", url="https://example.test/dp/A1",
-                          metadata_blob={"details": {"Marca": "Isla"}, "description": "Boas sementes",
+                          metadata_blob={"details": {"Marca": "Acme"}, "description": "Boas sementes",
                                          "features": ["Orgânica"], "reviews": [{"title": "Ótimo", "rating": "5"}]}),
             ProductRecord(marketplace="amazon", product_id="A2", title="100% Natural Alface", price=Decimal("0"),
                           currency="BRL", vendor_id=None),
