@@ -173,6 +173,10 @@ class PageHelpers:
         if await locator.count() == 0:
             return None
         value = (await locator.inner_text()).strip()
+        if not value and hasattr(locator, "text_content"):
+            # innerText is empty for some visually hidden elements (e.g. text
+            # kept only for screen readers); textContent still has it.
+            value = ((await locator.text_content()) or "").strip()
         return value or None
 
     async def _optional_attribute_from(

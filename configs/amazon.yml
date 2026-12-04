@@ -57,7 +57,8 @@ search_page:
   sponsored_ad_tag: "div.a-row.a-spacing-micro"
   title: "a h2 span"
   url: "div div a"
-  price: ".a-price .a-offscreen"
+  # Current price only: .a-text-price is the struck-through "De:" list price.
+  price: ".a-price:not(.a-text-price) .a-offscreen"
   id_attribute: "data-asin"
   next_page_button: "a.s-pagination-next"
 
@@ -75,10 +76,23 @@ vendor_page:
 
 product_page:
   title: "#productTitle"
-  price: "#priceblock_ourprice, #priceblock_dealprice"
-  price_whole: ".a-price-whole"
-  price_decimal: ".a-price-decimal"
-  price_fraction: ".a-price-fraction"
+  # The buy-box price as one text ("R$ 39,90", kept by Amazon for screen readers),
+  # excluding struck-through list prices; #priceblock_* is the old layout.
+  price: >-
+    #corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price) .a-offscreen,
+    #corePrice_feature_div .a-price:not(.a-text-price) .a-offscreen,
+    #corePrice_desktop .a-price:not(.a-text-price) .a-offscreen,
+    #apex_desktop .a-price:not(.a-text-price) .a-offscreen,
+    #priceblock_ourprice, #priceblock_dealprice
+  # Fallback when the full text is missing: visible parts of the same price.
+  price_whole: >-
+    #corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price) .a-price-whole,
+    #corePrice_feature_div .a-price:not(.a-text-price) .a-price-whole,
+    #apex_desktop .a-price:not(.a-text-price) .a-price-whole
+  price_fraction: >-
+    #corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price) .a-price-fraction,
+    #corePrice_feature_div .a-price:not(.a-text-price) .a-price-fraction,
+    #apex_desktop .a-price:not(.a-text-price) .a-price-fraction
   merchant_vendor_id: "#merchantInfoFeature_feature_div[data-csa-c-asin]"
   merchant_vendor_id_attribute: data-csa-c-asin
   merchant_vendor_link: "#merchantInfoFeature_feature_div a"
@@ -102,7 +116,7 @@ product_page:
       id_attribute: data-asin
       title: "div[class*='line-clamp'], .p13n-sc-truncate-desktop-type2"
       url: "a.a-link-normal"
-      price: ".a-price .a-offscreen, span.p13n-sc-price"
+      price: ".a-price:not(.a-text-price) .a-offscreen, span.p13n-sc-price"
       sponsored: "span:has-text('Patrocinado'), span:has-text('Sponsored')"
       max_items: 20
 
