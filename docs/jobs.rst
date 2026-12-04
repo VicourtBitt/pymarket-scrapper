@@ -49,7 +49,11 @@ On **Runs**, open **Start an extraction**:
   default 200) and an optional **Only keep titles containing** filter.
 * **What to collect**: *Products only* (fastest), *Products' vendors* (opens
   each product to save its seller), or *Everything* (products with details
-  and vendors, plus each vendor's storefront products; slowest).
+  and vendors, plus each vendor's storefront products; slowest). With
+  *Products only* no product gets a vendor: sellers are read from the product
+  page. A product page without a vendor says why (sold by the marketplace
+  itself, no seller link on the page, or a seller page that could not be saved)
+  and quotes the "sold by" text it saw.
 * **Also collect similar products** (only with *Everything*): saves each
   product's "customers also viewed" recommendations, ads excluded.
 

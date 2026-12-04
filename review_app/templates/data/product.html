@@ -22,6 +22,10 @@
       {% elif item.vendor_id %}{{ item.vendor_id }}{% else %}<span class="warn-text">unknown</span>{% endif %}
     </div>
     {% if vendor and vendor.cnpj %}<div class="muted small">CNPJ {{ vendor.cnpj }}</div>{% endif %}
+    {% if vendor_missing %}
+    <div class="muted small" data-test="vendor-missing">{{ vendor_missing }}</div>
+    {% if vendor_lookup.sold_by_text %}<div class="muted small">Page said: “{{ vendor_lookup.sold_by_text }}”</div>{% endif %}
+    {% endif %}
   </section>
   <section class="card stat">
     <div class="stat-label">ERP match</div>

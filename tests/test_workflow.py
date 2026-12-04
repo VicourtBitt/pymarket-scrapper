@@ -496,3 +496,12 @@ def test_an_unreadable_detail_price_never_replaces_the_search_price() -> None:
     search = _product("p-1").model_copy(update={"price": 39.9})
     assert merge_product_details(search, {"price": None, "title": "Detail"}).price == 39.9
     assert merge_product_details(search, {"price": 35.5}).price == 35.5
+
+
+def test_the_seller_lookup_is_kept_with_the_product() -> None:
+    from pipeline.normalization import merge_product_details
+
+    lookup = {"status": "sold_by_marketplace", "sold_by_text": "Vendido por Amazon.com.br", "tried": []}
+    merged = merge_product_details(_product("p-1"), {"vendor_id": None, "vendor_lookup": lookup})
+    assert merged.vendor_id is None
+    assert merged.metadata["vendor_lookup"] == lookup

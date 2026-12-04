@@ -83,9 +83,18 @@ class ProductPageSelectors(BaseModel):
     price_whole: Optional[str] = None
     price_decimal: Optional[str] = None
     price_fraction: Optional[str] = None
+    # Element and attribute holding the SELLER ID directly (only if a layout has
+    # one; never a product-ID attribute such as Amazon's data-csa-c-asin).
     merchant_vendor_id: Optional[str] = None
     merchant_vendor_id_attribute: Optional[str] = None
+    # Seller links; alternatives are tried in order and the first link whose
+    # URL carries a seller ID wins.
     merchant_vendor_link: Optional[str] = None
+    # The "sold by / shipped by" block, read to explain a missing vendor.
+    sold_by: Optional[str] = None
+    # Patterns (on the unaccented, lower-case sold-by text) meaning the
+    # marketplace itself is the seller, e.g. "vendido por amazon".
+    marketplace_seller_patterns: list[str] = Field(default_factory=list)
     details_row: Optional[str] = None
     details_cell: Optional[str] = None
     description: Optional[str] = None

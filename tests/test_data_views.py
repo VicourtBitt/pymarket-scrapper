@@ -165,3 +165,25 @@ def test_axis_labels_are_compact_on_large_axes() -> None:
     assert [axis_label(v, 100_000) for v in (0, 25_000, 100_000)] == ["0", "25K", "100K"]
     assert axis_label(1_500_000, 2_000_000) == "1.5M"
     assert axis_label(12.5, 14) == "12.50"
+
+
+def test_product_page_explains_a_missing_vendor(client) -> None:
+    # A2 was only seen in search results: the vendor was never looked up.
+    page = _text(client.get("/data/products/amazon/A2"))
+    assert "only seen in search results" in page and "Everything" in page
+
+
+@pytest.mark.parametrize(
+    "lookup, expected",
+    [
+        ({"status": "sold_by_marketplace", "sold_by_text": "Vendido por Amazon.com.br"},
+         "Sold by the marketplace itself"),
+        ({"status": "no_seller_link"}, "showed no seller link"),
+        ({"status": "link_without_seller_id"}, "carried no seller ID"),
+        ({"status": "found", "vendor_id": "AXYZ"}, "Seller AXYZ was found"),
+    ],
+)
+def test_vendor_missing_reason(lookup, expected) -> None:
+    from review_app.data_views import vendor_missing_reason
+
+    assert expected in vendor_missing_reason(lookup)

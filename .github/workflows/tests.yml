@@ -38,8 +38,10 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      # The playwright Python package installs without browsers; tests use fake pages.
       - run: pip install -r requirements.txt
+      # Most crawler tests use fake pages; the seller-lookup test runs the real
+      # amazon.yml selectors in Chromium against local HTML (no network).
+      - run: python -m playwright install --with-deps chromium
       - name: Unit, web and PostgreSQL integration tests
         run: python -m pytest -q -rs
       - name: Identity resolution quality report (fails on any wrong automatic link)
