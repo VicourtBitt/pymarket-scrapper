@@ -122,11 +122,12 @@ def test_amazon_config_exposes_detail_and_vendor_selectors() -> None:
     assert page.price.startswith("#corePriceDisplay_desktop_feature_div") and ".a-offscreen" in page.price
     for selector in (page.price, page.price_whole, page.price_fraction, config.search_page.price):
         assert all(":not(.a-text-price)" in part for part in selector.split(",") if "a-price" in part)
-    assert (
-        config.product_page.merchant_vendor_id
-        == "#merchantInfoFeature_feature_div[data-csa-c-asin]"
-    )
-    assert config.product_page.merchant_vendor_link == "#merchantInfoFeature_feature_div a"
+    # data-csa-c-asin is the PRODUCT's ASIN: it must never be read as a seller ID.
+    assert config.product_page.merchant_vendor_id is None
+    seller_links = [part.strip() for part in page.merchant_vendor_link.split(",")]
+    assert seller_links[0] == "a#sellerProfileTriggerId"
+    assert all("seller=" in part for part in seller_links[1:])
+    assert page.sold_by and "vendido por amazon" in page.marketplace_seller_patterns
     assert config.product_page.details_row == ".prodDetTable tr"
     assert config.product_page.details_cell == ".prodDetTable tr td"
     assert config.product_page.description == "#productDescription"

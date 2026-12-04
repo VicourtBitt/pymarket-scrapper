@@ -7,6 +7,7 @@ from urllib.parse import urlencode, urljoin
 from playwright.async_api import Page
 
 from crawlers.base import BaseCrawler
+from identity.normalize import casefold_unaccent
 from include import LocalizedSanitization
 from models import ProductItem
 from models.config import MarketplaceConfig
@@ -50,35 +51,7 @@ class AmazonCrawler(BaseCrawler):
         await self._navigate(normalized_product_url)
         title = await self._optional_text(selectors.title)
         price_text = await self._price_text(selectors)
-        vendor_id = None
-        vendor_url = None
-        if selectors.merchant_vendor_link:
-            vendor_link = self.page.locator(selectors.merchant_vendor_link).first
-            if await vendor_link.count() > 0:
-                href = await vendor_link.get_attribute("href")
-                if href:
-                    resolved_vendor_url = urljoin(normalized_product_url, href)
-                    if self._is_navigable_http_url(resolved_vendor_url):
-                        vendor_url = resolved_vendor_url
-                        vendor_id = self.extract_vendor_id(vendor_url)
-                    else:
-                        self.logger.debug(
-                            "Ignoring non-navigable Amazon merchant URL: %s",
-                            resolved_vendor_url,
-                        )
-
-        # Retain support for configurations that expose only the merchant
-        # element's legacy data attribute.
-        if (
-            not vendor_id
-            and selectors.merchant_vendor_id
-            and selectors.merchant_vendor_id_attribute
-        ):
-            merchant = self.page.locator(selectors.merchant_vendor_id).first
-            if await merchant.count() > 0:
-                vendor_id = await merchant.get_attribute(
-                    selectors.merchant_vendor_id_attribute
-                )
+        vendor_id, vendor_url, vendor_lookup = await self._find_seller(selectors, normalized_product_url)
 
         details: dict[str, str] = {}
         if selectors.details_row:
@@ -107,6 +80,7 @@ class AmazonCrawler(BaseCrawler):
             ) if price is not None else None,
             "vendor_id": vendor_id,
             "vendor_url": vendor_url,
+            "vendor_lookup": vendor_lookup,
             "details": details,
             "description": description,
             "features": features,
@@ -161,6 +135,59 @@ class AmazonCrawler(BaseCrawler):
         whole = whole.rstrip(self.sanitizer.thousands_separator)
         fraction = re.sub(r"\D", "", await self._optional_text(getattr(selectors, "price_fraction", None)) or "")
         return f"{whole}{decimal}{fraction}" if fraction else whole
+
+    async def _find_seller(self, selectors: Any, page_url: str) -> tuple[Optional[str], Optional[str], dict[str, Any]]:
+        """The seller's ID and page, plus how the lookup went (for diagnostics).
+
+        Each ``merchant_vendor_link`` alternative is tried in order, and every
+        matching link is checked: the first whose URL carries a seller ID
+        wins. ``vendor_lookup["status"]`` is ``found``, ``sold_by_marketplace``
+        (the marketplace itself sells it, so there is no seller link),
+        ``link_without_seller_id`` or ``no_seller_link``.
+        """
+        tried: list[str] = []
+        first_link: Optional[str] = None
+        for selector in self._selector_alternatives(selectors.merchant_vendor_link):
+            tried.append(selector)
+            try:
+                links = await self.page.locator(selector).all()
+            except Exception as exc:
+                self.logger.warning("seller selector failed %s: %s", selector, exc)
+                continue
+            for link in links[:10]:
+                href = await link.get_attribute("href")
+                if not href:
+                    continue
+                url = urljoin(page_url, href)
+                if not self._is_navigable_http_url(url):
+                    continue
+                seller_id = self.extract_vendor_id(url)
+                if seller_id:
+                    return seller_id, url, {"status": "found", "vendor_id": seller_id, "selector": selector}
+                first_link = first_link or url
+
+        if selectors.merchant_vendor_id and selectors.merchant_vendor_id_attribute:
+            holder = self.page.locator(selectors.merchant_vendor_id).first
+            if await holder.count() > 0:
+                seller_id = await holder.get_attribute(selectors.merchant_vendor_id_attribute)
+                if seller_id:
+                    return seller_id, first_link, {"status": "found", "vendor_id": seller_id,
+                                                   "selector": selectors.merchant_vendor_id}
+
+        sold_by = await self._optional_text(getattr(selectors, "sold_by", None))
+        sold_by_text = " ".join(sold_by.split())[:300] if sold_by else None
+        normalized = casefold_unaccent(sold_by_text) or ""
+        if any(re.search(pattern, normalized) for pattern in getattr(selectors, "marketplace_seller_patterns", [])):
+            status = "sold_by_marketplace"
+        elif first_link:
+            status = "link_without_seller_id"
+        else:
+            status = "no_seller_link"
+        lookup = {"status": status, "sold_by_text": sold_by_text, "tried": tried}
+        if first_link:
+            lookup["link"] = first_link
+        self.logger.info("no seller ID on %s: %s (sold by: %s)", page_url, status, sold_by_text or "-")
+        return None, None, lookup
 
     async def _scroll_page(self, steps: int = 8) -> None:
         """Scroll down in steps so lazily loaded carousels render."""

@@ -93,9 +93,19 @@ product_page:
     #corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price) .a-price-fraction,
     #corePrice_feature_div .a-price:not(.a-text-price) .a-price-fraction,
     #apex_desktop .a-price:not(.a-text-price) .a-price-fraction
-  merchant_vendor_id: "#merchantInfoFeature_feature_div[data-csa-c-asin]"
-  merchant_vendor_id_attribute: data-csa-c-asin
-  merchant_vendor_link: "#merchantInfoFeature_feature_div a"
+  # The "Vendido por" seller link; the first link carrying ?seller=<ID> wins.
+  # (data-csa-c-asin, used before, is the PRODUCT's ID, not the seller's.)
+  merchant_vendor_link: >-
+    a#sellerProfileTriggerId,
+    #merchantInfoFeature_feature_div a[href*='seller='],
+    #offer-display-features a[href*='seller='],
+    #tabular-buybox a[href*='seller='],
+    #merchant-info a[href*='seller=']
+  # Read only to explain a missing vendor on the product page.
+  sold_by: "#merchantInfoFeature_feature_div, #offer-display-features, #tabular-buybox, #merchant-info"
+  marketplace_seller_patterns:      # sold by Amazon itself: there is no seller to link
+    - 'vendido por amazon'
+    - 'sold by amazon\b'
   details_row: ".prodDetTable tr"
   details_cell: ".prodDetTable tr td"
   description: "#productDescription"

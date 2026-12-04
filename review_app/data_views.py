@@ -209,6 +209,26 @@ def products_csv():
     )
 
 
+def vendor_missing_reason(lookup: Any) -> str:
+    """Explain, in the analyst's words, why a product has no vendor."""
+    if not isinstance(lookup, dict) or not lookup.get("status"):
+        return (
+            "Vendors are read from the product page; this product was only seen in "
+            "search results. Run with \"Products' vendors\" or \"Everything\" to fetch it."
+        )
+    status = lookup["status"]
+    if status == "found":
+        return (
+            f"Seller {lookup.get('vendor_id')} was found, but its seller page could not "
+            "be saved (see the run's log)."
+        )
+    if status == "sold_by_marketplace":
+        return "Sold by the marketplace itself: there is no third-party seller."
+    if status == "link_without_seller_id":
+        return "The seller link on the product page carried no seller ID."
+    return "The product page showed no seller link (the offer layout may have changed)."
+
+
 def _resolution(entity: str, marketplace: str, local_id: str) -> Optional[IdentityResolution]:
     return db().scalar(select(IdentityResolution).where(
         IdentityResolution.entity == entity,
@@ -261,6 +281,8 @@ def product(marketplace: str, product_id: str):
         details=metadata.get("details") or {}, description=metadata.get("description"),
         features=metadata.get("features") or [], reviews=metadata.get("reviews") or [],
         resolution=_resolution(ENTITY_PRODUCT, marketplace, product_id),
+        vendor_lookup=metadata.get("vendor_lookup") or {},
+        vendor_missing=None if item.vendor_id else vendor_missing_reason(metadata.get("vendor_lookup")),
     )
 
 
