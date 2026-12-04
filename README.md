@@ -150,7 +150,8 @@ page where processing stopped.
 
 ## Database and migrations
 
-For local development, `docker compose up -d` starts PostgreSQL 16. On the
+For local development, `docker compose up -d postgres` starts only PostgreSQL 16
+(see "Run the web app and a worker" for the whole stack). On the
 first start (empty volume) `db_init/01-create-app-role.sh` creates the
 `APP_DB_USER` role (default `pymarket_scrapper`), a non-superuser that owns the
 `DB_NAME` database; point `DATABASE_URL` at that role. `DB_USER`/`DB_PASS` are
@@ -270,6 +271,39 @@ terminal. The web app only queues these jobs; a worker process runs them:
 ```bash
 python main.py worker
 ```
+
+### Run the web app and a worker
+
+**With Docker** (PostgreSQL, migrations, the web app and one worker):
+
+```bash
+cp .env.example .env    # set DB_PASS, APP_DB_PASS and REVIEW_SECRET_KEY
+docker compose up -d --build
+docker compose run --rm web python main.py create-user --username admin --admin
+```
+
+The app is then on <http://localhost:8000>. Inside the stack the database
+URL is built from `APP_DB_USER`, `APP_DB_PASS` and `DB_NAME` (the `DATABASE_URL`
+in `.env` is for running from the host), so URL-encode characters such as
+`@ : / %` in `APP_DB_PASS`, or avoid them. Ports are bound to this machine
+only; set `WEB_BIND=0.0.0.0` (and `WEB_PORT`) to serve other machines, ideally
+behind HTTPS. To use plain HTTP from another machine, set
+`REVIEW_SECURE_COOKIES=false`. Logs go to the `logs` volume
+(`docker compose logs -f worker` also shows them).
+
+**Without Docker** (Python, the requirements and Chromium installed, the
+database reachable):
+
+```bash
+scripts/run_stack.sh
+```
+
+It applies pending migrations, then starts the web app (gunicorn on
+`127.0.0.1:8000`; `WEB_BIND`/`WEB_PORT` change it) and one worker, reading
+`.env`. Ctrl-C stops both, and if either one exits the other is stopped too.
+
+Stopping the worker (`docker compose stop`, Ctrl-C) records the job it was
+running as stopped, so it can be started again from the Runs page.
 
 Administrators grant the permission on the Users page. See the "Running
 extractions from the interface" page of the Sphinx docs for limits and

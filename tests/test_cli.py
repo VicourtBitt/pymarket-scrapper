@@ -2,6 +2,8 @@
 
 import re
 
+import pytest
+
 from typer.testing import CliRunner
 
 import main
@@ -228,3 +230,33 @@ def test_similar_products_needs_the_full_extraction(monkeypatch) -> None:
     assert refused.exit_code != 0 and "--extraction all" in _plain(refused.output)
     accepted = CliRunner().invoke(main.app, base + ["--extraction", "all"])
     assert accepted.exit_code == 0 and received == {"collect_related": True}
+
+
+def test_worker_treats_sigterm_like_ctrl_c(monkeypatch) -> None:
+    """`docker stop` sends SIGTERM: the worker must stop as on Ctrl-C, so the
+    running job is recorded as stopped (Worker.execute handles KeyboardInterrupt)."""
+    import signal
+
+    import main
+
+    with pytest.raises(KeyboardInterrupt):
+        main._stop_on_sigterm(signal.SIGTERM, None)
+
+    installed = {}
+    monkeypatch.setattr(main.signal, "signal", lambda signum, handler: installed.setdefault(signum, handler))
+
+    class _Worker:
+        def __init__(self, *args) -> None:
+            pass
+
+        def run_forever(self, poll_seconds: float) -> None:
+            installed[signal.SIGTERM](signal.SIGTERM, None)
+
+    import jobs.worker
+    import identity.sync
+
+    monkeypatch.setattr(jobs.worker, "Worker", _Worker)
+    monkeypatch.setattr(identity.sync, "session_factory_for", lambda url: None)
+    monkeypatch.setattr(main, "configure_logging", lambda *a, **k: None)
+    result = CliRunner().invoke(main.app, ["worker", "--database-url", "sqlite://"])
+    assert result.exit_code == 0 and "Worker stopped." in result.output
