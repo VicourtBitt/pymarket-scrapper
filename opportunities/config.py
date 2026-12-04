@@ -31,12 +31,15 @@ class OwnershipConfig(BaseModel):
 
 
 class OpportunitiesConfig(BaseModel):
+    """The whole ``configs/opportunities.yml``."""
+
     model_config = ConfigDict(extra="forbid")
 
     ownership: OwnershipConfig
 
 
 def default_path() -> Path:
+    """``OPPORTUNITIES_CONFIG`` or ``configs/opportunities.yml``."""
     return Path(os.getenv("OPPORTUNITIES_CONFIG", "configs/opportunities.yml"))
 
 
