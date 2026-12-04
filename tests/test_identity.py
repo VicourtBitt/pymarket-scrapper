@@ -508,29 +508,29 @@ def test_tuning_replays_human_decisions(local_db) -> None:
 
 
 # ------------------------------------------- composite keys and row filters
-FTCLCR00 = [  # codigo, tipo_cliente, CNPJ, razao_social  (C = customer, F = supplier)
-    ("245800  ", "C", "11.222.333/0001-81", "Sementes Horizonte Comércio Ltda"),
-    ("245800  ", "F", "11.222.333/0001-81", "Sementes Horizonte Comércio Ltda"),
+PARTNERS = [  # party_code, party_type, CNPJ, legal_name  (C = customer, F = supplier)
+    ("1001  ", "C", "11.222.333/0001-81", "Sementes Horizonte Comércio Ltda"),
+    ("1001  ", "F", "11.222.333/0001-81", "Sementes Horizonte Comércio Ltda"),
     ("300100  ", "F", "22333444000181", "Agro Verde Comércio de Insumos Ltda"),
 ]
 
 
-def _ftclcr00(tmp_path: Path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'ftclcr00.db'}")
+def _partners_table(tmp_path: Path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'partners.db'}")
     metadata = MetaData()
-    table = Table("ftclcr00", metadata, Column("codigo", String), Column("tipo_cliente", String),
-                  Column("codigo_contribuinte_alfa", String), Column("razao_social", String))
+    table = Table("partners", metadata, Column("party_code", String), Column("party_type", String),
+                  Column("tax_id", String), Column("legal_name", String))
     metadata.create_all(engine)
     with engine.begin() as connection:
-        connection.execute(insert(table), [dict(zip(("codigo", "tipo_cliente", "codigo_contribuinte_alfa",
-                                                     "razao_social"), row)) for row in FTCLCR00])
+        connection.execute(insert(table), [dict(zip(("party_code", "party_type", "tax_id",
+                                                     "legal_name"), row)) for row in PARTNERS])
     return engine
 
 
 def _customer_config(**target_overrides: Any) -> IdentityConfig:
-    target = {"table": "ftclcr00", "key": ["codigo", "tipo_cliente"],
-              "fields": {"cnpj": "codigo_contribuinte_alfa", "name": "razao_social"},
-              "where": {"tipo_cliente": "C"}, **target_overrides}
+    target = {"table": "partners", "key": ["party_code", "party_type"],
+              "fields": {"cnpj": "tax_id", "name": "legal_name"},
+              "where": {"party_type": "C"}, **target_overrides}
     return IdentityConfig.model_validate({
         "entity": "vendor", "target": target,
         "narrowing": [{"strategy": "exact", "field": "cnpj", "normalize": "digits",
@@ -542,30 +542,30 @@ def _customer_config(**target_overrides: Any) -> IdentityConfig:
 
 
 def test_composite_key_and_row_filter_read_only_customers(tmp_path) -> None:
-    engine = _ftclcr00(tmp_path)
+    engine = _partners_table(tmp_path)
     source = ExternalSource(_customer_config(), engine)
     # The CNPJ exists as customer (C) and supplier (F): only the customer is offered,
     # with the trimmed composite code.
-    assert [row["key"] for row in source.candidates({"cnpj": "11222333000181", "name": None})] == ["245800C"]
+    assert [row["key"] for row in source.candidates({"cnpj": "11222333000181", "name": None})] == ["1001C"]
     # A company registered only as a supplier is never a candidate.
     assert source.candidates({"cnpj": "22333444000181", "name": "Agro Verde Comercio de Insumos"}) == []
-    both = ExternalSource(_customer_config(where={"tipo_cliente": ["C", "F"]}, key_separator="-"), engine)
+    both = ExternalSource(_customer_config(where={"party_type": ["C", "F"]}, key_separator="-"), engine)
     assert sorted(r["key"] for r in both.candidates({"cnpj": "11222333000181", "name": None})) == [
-        "245800-C", "245800-F"]
+        "1001-C", "1001-F"]
     engine.dispose()
 
 
 def test_sync_links_vendors_to_composite_customer_codes(local_db, tmp_path) -> None:
-    engine = _ftclcr00(tmp_path)
+    engine = _partners_table(tmp_path)
     _add_vendor(local_db, "S1", "Horizonte Sementes Oficial", cnpj="11222333000181")
     config = _customer_config()
     IdentitySync(local_db, config, ExternalSource(config, engine)).run()
-    assert _external_id(local_db, "S1") == "245800C"
+    assert _external_id(local_db, "S1") == "1001C"
     engine.dispose()
 
 
 def test_where_and_key_columns_must_exist(tmp_path) -> None:
-    engine = _ftclcr00(tmp_path)
+    engine = _partners_table(tmp_path)
     with pytest.raises(ValueError, match="nope"):
         ExternalSource(_customer_config(where={"nope": "C"}), engine)
     with pytest.raises(ValueError, match="at least one column"):

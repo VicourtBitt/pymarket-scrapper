@@ -323,8 +323,8 @@ product**. Marketing turns these into **promotions or coupons for that specific
 customer** to encourage them to buy ours instead.
 
 ### 10.0. Definitions
-- **Customer:** a scraped vendor linked to the ERP table `ftclcr00`
-  (*faturamento cliente credor*) as a customer (`tipo_cliente = 'C'`).
+- **Customer:** a scraped vendor linked to the ERP table `partners`
+  as a customer (`party_type = 'C'`).
 - **Our product:** a product whose title has the brand ISLA or one of our
   product lines (Super, Pro, Multi, Pratipak, Pratipelet), or one an analyst
   marked as ours.
@@ -333,17 +333,17 @@ customer** to encourage them to buy ours instead.
   with a similarity score and the reasons for it.
 
 ### 10.1. Linking vendors to customers — implemented
-`ftclcr00` holds customers and suppliers with the composite key
-`codigo` + `tipo_cliente` (`245800C` customer, `245800F` supplier). Identity
+`partners` holds customers and suppliers with the composite key
+`party_code` + `party_type` (`1001C` customer, `1001F` supplier). Identity
 targets now support composite keys and fixed row filters, and
 `configs/identity/vendor.yml` reads customers only:
 
 ```yaml
 target:
-  table: ftclcr00
-  key: [codigo, tipo_cliente]       # stored as "245800C" (CHAR padding trimmed)
-  where: {tipo_cliente: C}
-  fields: {cnpj: codigo_contribuinte_alfa, name: razao_social}
+  table: partners
+  key: [party_code, party_type]       # stored as "1001C" (CHAR padding trimmed)
+  where: {party_type: C}
+  fields: {cnpj: tax_id, name: legal_name}
 ```
 
 Measured on the labelled set with only CNPJ and name: 0 wrong links, 25/25
@@ -379,7 +379,7 @@ The company already runs Elasticsearch, so it is the engine:
 
 ### 10.5. Data model
 - **`opportunities`:** marketplace, customer vendor and its ERP code
-  (`245800C`), competitor product, our suggested product, score, reasons,
+  (`1001C`), competitor product, our suggested product, score, reasons,
   status (`new`, `in_promotion`, `dismissed`), dismiss reason,
   `first_found_at`, `last_seen_at`, `still_listed`. A dismissed pair is never
   suggested again.
@@ -411,7 +411,7 @@ evaluation report and quality gate (right product in the top suggestion; few
 non-equivalent suggestions), as for identity resolution.
 
 ### 10.9. Delivery steps
-1. ✅ Vendor → `ftclcr00` customers; ours / competitor with overrides.
+1. ✅ Vendor → `partners` customers; ours / competitor with overrides.
 2. ERP catalog reader (items, species, categories) and the Elasticsearch
    index; title cleaning; labelled set and report.
 3. `opportunities` table and `find-opportunities` job (CLI, Runs, schedules).

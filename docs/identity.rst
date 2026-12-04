@@ -43,8 +43,21 @@ Configuration
 Each entity has its own file, ``configs/identity/vendor.yml`` and
 ``configs/identity/product.yml``. Table and column names live only in these
 files, never in Python. ``vendor.yml`` links vendors to our **customers** in
-the ERP table ``ftclcr00`` (see :ref:`composite-keys`); ``product.yml`` is an
-example to adapt. The example below shows every option with a generic table.
+an ERP table that holds customers and suppliers (see :ref:`composite-keys`);
+``product.yml`` is an example to adapt. Both use **placeholder** table and
+column names; the example below shows every option.
+
+Keep the configuration that names your real ERP tables out of the
+repository: copy both files to a private directory and point
+``IDENTITY_CONFIG_DIR`` at it (in the environment or ``.env``). The CLI, the
+worker and the web app's sync jobs all read it. With Docker, mount that
+directory into the ``web`` and ``worker`` services and set the variable to the
+mounted path.
+
+.. code-block:: bash
+
+   mkdir -p ~/pymarket-identity && cp configs/identity/*.yml ~/pymarket-identity/
+   export IDENTITY_CONFIG_DIR=~/pymarket-identity   # then edit the copies
 
 .. code-block:: yaml
 
@@ -88,15 +101,15 @@ Composite keys and row filters
 ``CHAR`` columns add, are joined with ``key_separator`` (default: nothing)
 into the external ID. ``where`` adds fixed conditions to every query (a list
 means "one of"), so a table holding several kinds of records can be read as
-one kind. The production vendor configuration uses both:
+one kind. The vendor example uses both:
 
 .. code-block:: yaml
 
    target:
-     table: ftclcr00
-     key: [codigo, tipo_cliente]     # "245800" + "C" -> "245800C"
-     where: {tipo_cliente: C}        # customers only (F = supplier)
-     fields: {cnpj: codigo_contribuinte_alfa, name: razao_social}
+     table: partners
+     key: [party_code, party_type]   # "1001" + "C" -> "1001C"
+     where: {party_type: C}          # customers only (F = supplier)
+     fields: {cnpj: tax_id, name: legal_name}
 
 A company registered only as a supplier is then never a candidate.
 
@@ -339,8 +352,8 @@ different company with exactly the same legal name).
 ``python scripts/evaluate_identity.py`` runs the real sync over that set with
 the reference configuration ``tests/fixtures/identity_golden/vendor.yml`` (a
 rich supplier table: CNPJ, legal and trade name, phone) and reports the items
-below. Add ``--config-dir configs/identity`` to measure the production
-configuration instead; the test set is laid out in that configuration's
+below. Add ``--config-dir configs/identity`` (or your private
+``IDENTITY_CONFIG_DIR``) to measure that configuration instead; the test set is laid out in that configuration's
 columns, so composite keys and filters are covered too.
 
 * **wrong automatic links** (the number that must stay at zero);

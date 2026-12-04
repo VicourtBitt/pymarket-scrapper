@@ -21,12 +21,12 @@ class TargetTable(BaseModel):
 
     schema_: Optional[str] = Field(default=None, alias="schema")
     table: str
-    # One column, or several forming a composite key (e.g. [codigo, tipo_cliente]);
+    # One column, or several forming a composite key (e.g. [party_code, party_type]);
     # their trimmed values are joined with key_separator into the external ID.
     key: Union[str, list[str]] = Field(description="External key column(s); stored as the local external ID")
     key_separator: str = ""
     fields: dict[str, str] = Field(description="local field name -> external column")
-    # Fixed conditions on every query, e.g. {tipo_cliente: C} to read only
+    # Fixed conditions on every query, e.g. {party_type: C} to read only
     # customers from a table that also holds suppliers. A list means "one of".
     where: dict[str, Union[str, int, float, bool, list[Union[str, int, float, bool]]]] = Field(
         default_factory=dict

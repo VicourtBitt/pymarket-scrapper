@@ -9,6 +9,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 project = "PyMarket-Scrapper"
 author = "PyMarket-Scrapper contributors"
+copyright = "2026, Victor Bittencourt (MIT License)"
 release = "0.1"
 
 extensions = [

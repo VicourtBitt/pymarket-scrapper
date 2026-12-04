@@ -286,7 +286,7 @@ def test_also_viewed_relations_count_sightings_and_never_overwrite_products(fact
 
 
 def test_customers_from_a_table_with_suppliers_and_padded_char_codes(factory, database_url) -> None:
-    """ftclcr00-like: composite key (codigo char + tipo_cliente), C and F rows."""
+    """partners-like: composite key (party_code char + party_type), C and F rows."""
     from identity import ExternalSource, IdentitySync, IdentityConfig
     from models import VendorRecord
 
@@ -295,18 +295,18 @@ def test_customers_from_a_table_with_suppliers_and_padded_char_codes(factory, da
         connection.execute(text("DROP SCHEMA IF EXISTS erp CASCADE"))
         connection.execute(text("CREATE SCHEMA erp"))
         connection.execute(text(
-            "CREATE TABLE erp.ftclcr00 (codigo char(8), tipo_cliente char(1), codigo_contribuinte_alfa varchar(20), "
-            "razao_social varchar(200), PRIMARY KEY (codigo, tipo_cliente))"
+            "CREATE TABLE erp.partners (party_code char(8), party_type char(1), tax_id varchar(20), "
+            "legal_name varchar(200), PRIMARY KEY (party_code, party_type))"
         ))
         connection.execute(text(
-            "INSERT INTO erp.ftclcr00 VALUES ('245800', 'C', '11.222.333/0001-81', 'Sementes Horizonte Ltda'), "
-            "('245800', 'F', '11.222.333/0001-81', 'Sementes Horizonte Ltda')"
+            "INSERT INTO erp.partners VALUES ('1001', 'C', '11.222.333/0001-81', 'Sementes Horizonte Ltda'), "
+            "('1001', 'F', '11.222.333/0001-81', 'Sementes Horizonte Ltda')"
         ))
     config = IdentityConfig.model_validate({
         "entity": "vendor",
-        "target": {"schema": "erp", "table": "ftclcr00", "key": ["codigo", "tipo_cliente"],
-                   "where": {"tipo_cliente": "C"},
-                   "fields": {"cnpj": "codigo_contribuinte_alfa", "name": "razao_social"}},
+        "target": {"schema": "erp", "table": "partners", "key": ["party_code", "party_type"],
+                   "where": {"party_type": "C"},
+                   "fields": {"cnpj": "tax_id", "name": "legal_name"}},
         "narrowing": [{"strategy": "exact", "field": "cnpj", "normalize": "digits",
                        "variants": ["raw", "normalized", "formatted_cnpj"]}],
         "signals": {"cnpj": {"comparer": "exact", "normalize": "cnpj", "weight": 1, "decisive": True}},
@@ -323,4 +323,4 @@ def test_customers_from_a_table_with_suppliers_and_padded_char_codes(factory, da
             connection.execute(text("DROP SCHEMA erp CASCADE"))
         admin.dispose()
     with factory() as session:
-        assert session.get(VendorRecord, ("amazon", "S1")).external_id == "245800C"  # char padding trimmed
+        assert session.get(VendorRecord, ("amazon", "S1")).external_id == "1001C"  # char padding trimmed
