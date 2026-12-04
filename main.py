@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import signal
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
@@ -266,6 +267,10 @@ def create_user_command(
     typer.echo(f"Created {'admin ' if user.is_admin else ''}user {user.username}")
 
 
+def _stop_on_sigterm(signum: int, frame: object) -> None:
+    raise KeyboardInterrupt
+
+
 @app.command("worker")
 def worker_command(
     once: bool = typer.Option(False, "--once", help="Run at most one job, then exit."),
@@ -280,6 +285,9 @@ def worker_command(
         raise typer.BadParameter("DATABASE_URL or --database-url is required")
     configure_logging(os.getenv("LOG_DIRECTORY", "logs"), level=_configured_log_level())
     worker = Worker(session_factory_for(database_url), database_url)
+    # `docker stop`, systemd and the start script send SIGTERM: treat it like
+    # Ctrl-C, so the running job is recorded as stopped instead of left running.
+    signal.signal(signal.SIGTERM, _stop_on_sigterm)
     if once:
         ran = worker.tick()
         typer.echo("Ran one job." if ran else "No job waiting.")

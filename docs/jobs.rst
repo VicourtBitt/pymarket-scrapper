@@ -29,8 +29,17 @@ job, and only one job per marketplace runs at a time. Jobs always run with an
 invisible (headless) browser.
 
 Run it under a process manager (systemd, supervisor, a container restart
-policy) so it starts again after a reboot. If a worker stops in the middle of
-a job, that job is marked as failed after ``JOBS_STALE_HOURS`` (default 6).
+policy) so it starts again after a reboot. Two ready-made ways start the web
+app and one worker together:
+
+.. code-block:: bash
+
+   docker compose up -d --build     # PostgreSQL, migrations, web app, worker
+   scripts/run_stack.sh             # without Docker: migrations, web app, worker
+
+Stopping a worker normally (Ctrl+C, ``SIGTERM``, ``docker compose stop``)
+records its running job as stopped. If a worker is killed outright, its job is
+marked as failed after ``JOBS_STALE_HOURS`` (default 6).
 
 Who can start runs
 ------------------
