@@ -1,0 +1,14 @@
+# Sale opportunities for marketing (ARCHITECTURE_ROADMAP.md §10).
+
+# Which marketplace products are OURS. Patterns are regular expressions matched
+# against the title, ignoring case and accents. Any match makes a product ours;
+# an analyst's "ours / competitor" override in the web app always wins.
+ownership:
+  brand_patterns:
+    - '\bisla\b'
+  line_patterns:            # our product lines (competitors do not use these names)
+    - '\bsuper\b'
+    - '\bpro\b'
+    - '\bmulti\b'
+    - '\bpratipak\b'
+    - '\bpratipelet\b'

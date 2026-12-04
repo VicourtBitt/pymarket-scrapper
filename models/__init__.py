@@ -5,6 +5,7 @@ from models.database import (
     ExtractionRun,
     ExtractionSearch,
     ProductObservation,
+    ProductOwnershipOverride,
     ProductRecord,
     ProductRelation,
     VendorRecord,

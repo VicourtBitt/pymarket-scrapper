@@ -221,3 +221,22 @@ class ProductRelation(Base):
     times_seen: Mapped[int] = mapped_column(default=1, nullable=False)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class ProductOwnershipOverride(Base):
+    """An analyst's verdict that a product is ours (or a competitor's).
+
+    Wins over the title rules in ``configs/opportunities.yml``.
+    """
+
+    __tablename__ = "product_ownership_overrides"
+    __table_args__ = (
+        ForeignKeyConstraint(["marketplace", "product_id"], ["products.marketplace", "products.product_id"],
+                             ondelete="CASCADE", name="fk_ownership_product"),
+    )
+
+    marketplace: Mapped[str] = mapped_column(String(100), primary_key=True)
+    product_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    is_ours: Mapped[bool] = mapped_column(nullable=False)
+    decided_by: Mapped[Optional[str]] = mapped_column(String(150))
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
