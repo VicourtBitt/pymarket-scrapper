@@ -80,10 +80,10 @@ def test_store_names_are_compared_with_erp_trade_names(report) -> None:
         assert by_id[vendor_id].candidates[0] == (supplier, 100.0)
 
 
-def test_production_customer_config_also_passes_the_gate() -> None:
-    """configs/identity/vendor.yml: ERP customers (ftclcr00, CNPJ + name only)."""
-    production = load_identity_config("vendor", Path(__file__).parents[1] / "configs" / "identity")
-    assert production.target.key_columns == ["codigo", "tipo_cliente"]
-    assert production.target.where == {"tipo_cliente": "C"}
-    result = evaluate(production)
+def test_shipped_customer_config_also_passes_the_gate() -> None:
+    """configs/identity/vendor.yml: ERP customers (partners, CNPJ + name only)."""
+    shipped = load_identity_config("vendor", Path(__file__).parents[1] / "configs" / "identity")
+    assert shipped.target.key_columns == ["party_code", "party_type"]
+    assert shipped.target.where == {"party_type": "C"}
+    result = evaluate(shipped)
     assert result.wrong_links == 0 and result.found_rate >= 0.95

@@ -1,20 +1,25 @@
 # Link scraped vendors to OUR CUSTOMERS in the ERP (ARCHITECTURE_ROADMAP.md §6, §10).
 #
-# ftclcr00 ("faturamento cliente credor") holds customers and suppliers; the
-# composite key is codigo + tipo_cliente (C = customer, F = supplier), stored in
-# vendors.external_id as e.g. "245800C". Only customers are matching targets.
+# GENERIC EXAMPLE: the table and column names below are placeholders. Map them
+# to your ERP's real names in a private copy kept out of git, for example:
+#   mkdir -p ~/pymarket-identity && cp configs/identity/*.yml ~/pymarket-identity/
+#   export IDENTITY_CONFIG_DIR=~/pymarket-identity        # or set it in .env
+#
+# Here "partners" holds customers and suppliers; the composite key is
+# party_code + party_type (C = customer, F = supplier), stored in
+# vendors.external_id as e.g. "1001C". Only customers are matching targets.
 entity: vendor
 connection_env: EXTERNAL_DATABASE_URL     # read-only credentials
 
 target:
-  # schema: <ERP schema>                  # set if ftclcr00 is not in the default schema
-  table: ftclcr00
-  key: [codigo, tipo_cliente]             # "245800" + "C" -> "245800C" (CHAR padding trimmed)
+  # schema: <ERP schema>                  # set if the table is not in the default schema
+  table: partners
+  key: [party_code, party_type]          # "1001" + "C" -> "1001C" (CHAR padding trimmed)
   where:
-    tipo_cliente: C
+    party_type: C
   fields:                                 # our field -> ERP column
-    cnpj: codigo_contribuinte_alfa
-    name: razao_social
+    cnpj: tax_id
+    name: legal_name
 
 narrowing:
   - {strategy: exact, field: cnpj, normalize: digits, variants: [raw, normalized, formatted_cnpj]}

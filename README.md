@@ -345,7 +345,7 @@ and compares threshold settings:
 
 ```bash
 python scripts/evaluate_identity.py                                # reference configuration
-python scripts/evaluate_identity.py --config-dir configs/identity  # production (ftclcr00) configuration
+python scripts/evaluate_identity.py --config-dir configs/identity  # the vendor configuration (generic example)
 ```
 
 GitHub Actions (`.github/workflows/tests.yml`) runs all tests against a
@@ -373,3 +373,9 @@ robot-check patterns can change independently of this codebase, so live
 extraction may require YAML updates; the robot-check, "also viewed" and
 contact selectors in particular still need confirming on live pages. See
 section 9 of `ARCHITECTURE_ROADMAP.md` for what remains.
+
+## License
+
+Released under the [MIT License](LICENSE). The license covers this code only:
+anyone running the scraper remains responsible for following each
+marketplace's terms of use.
