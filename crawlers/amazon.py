@@ -1,5 +1,6 @@
 """Configuration-driven Amazon product crawler (search and detail pages)."""
 
+import re
 from typing import Any, AsyncIterator, Optional
 from urllib.parse import urlencode, urljoin
 
@@ -93,14 +94,17 @@ class AmazonCrawler(BaseCrawler):
         description = await self._optional_html_text(selectors.description)
         features = await self._all_text(selectors.features)
         reviews = await self._extract_reviews(selectors.reviews)
+        price = self.sanitizer.try_parse_price(price_text)
         result = {
             "url": normalized_product_url,
             "title": title,
-            "price": self.sanitizer.parse_price(price_text),
+            # None (not 0) when unreadable, so it never overwrites the search price.
+            "price": price,
+            # Likewise, no price on the page means no currency to report.
             "currency": (
                 self.sanitizer.extract_currency_symbol(price_text)
                 or self.sanitizer.default_currency_fallback
-            ),
+            ) if price is not None else None,
             "vendor_id": vendor_id,
             "vendor_url": vendor_url,
             "details": details,
@@ -137,15 +141,26 @@ class AmazonCrawler(BaseCrawler):
         return reviews
 
     async def _price_text(self, selectors: object) -> str:
-        parts = []
-        for selector_name in ("price_whole", "price_decimal", "price_fraction"):
-            selector = getattr(selectors, selector_name, None)
-            value = await self._optional_text(selector)
-            if value:
-                parts.append(value)
-        if parts:
-            return "".join(parts)
-        return (await self._optional_text(getattr(selectors, "price", None))) or ""
+        """The product page's current price as text, e.g. ``R$ 39,90``.
+
+        The complete price (``price``, e.g. Amazon's screen-reader text) is
+        preferred. Otherwise the visible parts are combined: Amazon nests the
+        decimal separator inside the whole part (``39<span>,</span>``), so the
+        separator is never read from the page; the whole part's digits and
+        thousands separators are kept and the locale's decimal separator is
+        inserted before the fraction.
+        """
+        full = await self._optional_text(getattr(selectors, "price", None))
+        if full and re.search(r"\d", full):
+            return full
+        whole = await self._optional_text(getattr(selectors, "price_whole", None))
+        if not whole:
+            return full or ""
+        decimal = self.sanitizer.decimal_separator
+        whole = re.sub(r"[^\d" + re.escape(self.sanitizer.thousands_separator) + r"]", "", whole)
+        whole = whole.rstrip(self.sanitizer.thousands_separator)
+        fraction = re.sub(r"\D", "", await self._optional_text(getattr(selectors, "price_fraction", None)) or "")
+        return f"{whole}{decimal}{fraction}" if fraction else whole
 
     async def _scroll_page(self, steps: int = 8) -> None:
         """Scroll down in steps so lazily loaded carousels render."""

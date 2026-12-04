@@ -117,9 +117,11 @@ def test_amazon_config_exposes_detail_and_vendor_selectors() -> None:
 
     assert config.product_page is not None
     assert config.product_page.title == "#productTitle"
-    assert config.product_page.price_whole == ".a-price-whole"
-    assert config.product_page.price_decimal == ".a-price-decimal"
-    assert config.product_page.price_fraction == ".a-price-fraction"
+    # Prices come from the buy box only, never from struck-through list prices.
+    page = config.product_page
+    assert page.price.startswith("#corePriceDisplay_desktop_feature_div") and ".a-offscreen" in page.price
+    for selector in (page.price, page.price_whole, page.price_fraction, config.search_page.price):
+        assert all(":not(.a-text-price)" in part for part in selector.split(",") if "a-price" in part)
     assert (
         config.product_page.merchant_vendor_id
         == "#merchantInfoFeature_feature_div[data-csa-c-asin]"

@@ -294,9 +294,10 @@ def test_extracts_product_page_details() -> None:
     page = DetailPage(
         {
             "#title": DetailLocator("Configured product"),
-            ".whole": DetailLocator("1."),
-            ".decimal": DetailLocator(""),
-            ".fraction": DetailLocator("234,50"),
+            # Amazon's real shape: the decimal comma is nested in the whole part.
+            ".whole": DetailLocator("1.234,"),
+            ".decimal": DetailLocator(","),
+            ".fraction": DetailLocator("50"),
             "#merchant": DetailLocator(attributes={"data-csa-c-asin": "SELLER1"}),
             ".detail-row": [row],
             "#description": DetailLocator(html="<p>Good <b>product</b></p><script>bad</script>"),
@@ -739,3 +740,37 @@ def test_missing_carousel_does_not_lose_the_product() -> None:
     details = asyncio.run(AmazonCrawler(page, LocalizedSanitization(), config)
                           .extract_product_info("/dp/MAIN", related=True))
     assert details["title"] == "Main" and details["related"] == []
+
+
+
+def _price_page(values: dict) -> Any:
+    return DetailPage({"#title": DetailLocator("Product"), **values})
+
+
+@pytest.mark.parametrize("values, expected", [
+    # Complete price text (Amazon's screen-reader text) wins over the parts.
+    ({"#full": DetailLocator("R$ 39,90"), ".whole": DetailLocator("99,"), ".fraction": DetailLocator("00")}, 39.9),
+    # Parts only: the nested decimal separator must not be counted twice.
+    ({".whole": DetailLocator("39,"), ".decimal": DetailLocator(","), ".fraction": DetailLocator("90")}, 39.9),
+    ({".whole": DetailLocator("1.234,"), ".fraction": DetailLocator("50")}, 1234.5),
+    ({".whole": DetailLocator("12.345"), ".fraction": DetailLocator("00")}, 12345.0),
+    ({".whole": DetailLocator("39")}, 39.0),
+    # Nothing readable: unknown (None), never 0.
+    ({}, None),
+    ({"#full": DetailLocator("Indisponível")}, None),
+])
+def test_product_page_price_variants(values, expected) -> None:
+    config = detail_config()
+    config.product_page.price = "#full"
+    crawler = AmazonCrawler(_price_page(values),
+                            LocalizedSanitization(decimal_separator=",", thousands_separator="."), config)
+    assert asyncio.run(crawler.extract_product_info("/dp/abc"))["price"] == expected
+
+
+
+def test_no_price_on_the_product_page_reports_no_currency_either() -> None:
+    config = detail_config()
+    page = _price_page({})
+    details = asyncio.run(AmazonCrawler(page, LocalizedSanitization(currency_fallback="BRL"), config)
+                          .extract_product_info("/dp/abc"))
+    assert (details["price"], details["currency"]) == (None, None)

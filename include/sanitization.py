@@ -31,6 +31,23 @@ class LocalizedSanitization:
             phone_country_code=getattr(locale, "phone_country_code", None),
         )
 
+    def try_parse_price(self, raw_price: Optional[str]) -> Optional[float]:
+        """Like ``parse_price`` but ``None`` when there is no readable price.
+
+        Use it wherever "no price found" must not be confused with a price of
+        zero (for example before overwriting a price read elsewhere).
+        """
+        if not raw_price or not re.search(r"\d", raw_price):
+            return None
+        cleaned = self.numeric_regex.sub("", raw_price).replace(self.thousands_separator, "")
+        if self.decimal_separator != ".":
+            cleaned = cleaned.replace(self.decimal_separator, ".")
+        try:
+            return float(cleaned)
+        except ValueError:
+            self.logger.warning("Could not parse price %r", raw_price)
+            return None
+
     def parse_price(self, raw_price: str) -> float:
         """ Converts strings like '$1,234.50' or 'R$ 1.234,50' into a clean float. """
         if not raw_price:

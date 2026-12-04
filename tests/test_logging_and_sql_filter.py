@@ -115,3 +115,16 @@ def test_regex_extractor_returns_whole_matches_in_first_seen_order() -> None:
     }
     assert extractor.extract("nothing here") == {}
     assert RegexExtractor({"digits": r"\d*"}).extract("tel 31 e 31") == {"digits": ["31"]}
+
+
+
+def test_try_parse_price_distinguishes_unknown_from_zero() -> None:
+    from include import LocalizedSanitization
+
+    brl = LocalizedSanitization(decimal_separator=",", thousands_separator=".")
+    assert brl.try_parse_price("R$\xa01.234,50") == 1234.5   # Amazon uses a no-break space
+    assert brl.try_parse_price("R$ 0,00") == 0.0
+    assert brl.try_parse_price("Indisponível") is None
+    assert brl.try_parse_price("39,,90") is None
+    assert brl.try_parse_price(None) is None
+    assert brl.parse_price("") == 0.0                       # unchanged legacy behaviour

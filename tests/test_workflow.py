@@ -487,3 +487,12 @@ def test_similar_products_are_requested_only_when_enabled() -> None:
         product = next(data for kind, data in sink.events if kind == "product")
         assert ("related" in product["metadata"]) is enabled
     assert calls == [False, True]
+
+
+
+def test_an_unreadable_detail_price_never_replaces_the_search_price() -> None:
+    from pipeline.normalization import merge_product_details
+
+    search = _product("p-1").model_copy(update={"price": 39.9})
+    assert merge_product_details(search, {"price": None, "title": "Detail"}).price == 39.9
+    assert merge_product_details(search, {"price": 35.5}).price == 35.5
